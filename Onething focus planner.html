@@ -50,6 +50,7 @@ h2{font:600 16px var(--d);margin:0}#heading{font-size:24px;margin-right:6px}
 <select id="tagFilter" aria-label="Filter by tag"></select>
 <div id="views"><button class="flat" data-v="board">Board</button><button class="flat" data-v="matrix">Matrix</button><button class="flat" data-v="cal">Calendar</button></div></div>
 <div id="msg" role="status">Loading your tasks…</div>
+<div class="row"><span id="writeStatus" role="status" aria-live="polite"></span><button type="button" id="retryWrites" hidden>Retry unsaved changes</button></div>
 <div id="plan"></div>
 <style>
 #msg,#plan{color:var(--mute);font-size:12px;margin-top:6px}
@@ -175,33 +176,37 @@ kbd{font:11px var(--b);background:var(--panel);border-radius:4px;padding:1px 5px
 <form id="fadd"><input id="fnew" placeholder="Add task, e.g. Reply to email 15m" aria-label="Add task for today" maxlength="200" autocomplete="off"><button>+ Add</button></form>
 </div></div>
 <script type="module">
+import {createWriteQueue} from './writeQueue.mjs';
 const $=i=>document.getElementById(i);
 const el=(t,p={},...k)=>{const e=Object.assign(document.createElement(t),p);e.append(...k);return e};
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
 const iso=(d=new Date())=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
 const plus=n=>{const d=new Date();d.setDate(d.getDate()+n);return iso(d)};
 const dur=s=>{const m=Math.round(s/60);return m<60?m+'m':Math.floor(m/60)+'h '+(m%60)+'m'};
-const items=new Map(),chains=new Map(),KEY='onething-v1';
+const items=new Map(),KEY='onething-v1';
 let col=null,apiMode=false,ready=false,editing=null,focusing=false;
 
 function local(){try{localStorage.setItem(KEY,JSON.stringify([...items]))}catch{}}
+function updateWriteStatus(){
+  const states=javaWrites.states(),failed=states.filter(x=>x.status==='error').length,saving=states.filter(x=>x.status==='saving').length;
+  $('retryWrites').hidden=!failed;
+  $('writeStatus').textContent=failed?`${failed} change${failed===1?' is':'s are'} unsaved. Retry to save.`:saving?'Saving changes…':apiMode?'All changes saved to Java backend.':'';
+}
+const javaWrites=createWriteQueue(async(id,value)=>{
+  const url='/api/items/'+encodeURIComponent(id);
+  const response=await fetch(url,value===null?{method:'DELETE'}:{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify(value)});
+  if(!response.ok)throw new Error('HTTP '+response.status);
+},updateWriteStatus);
 function write(id){
-  if(apiMode){
-    chains.set(id,(chains.get(id)||Promise.resolve()).then(()=>{
-      const url='/api/items/'+encodeURIComponent(id);
-      const req=items.has(id)
-        ?fetch(url,{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify(items.get(id))})
-        :fetch(url,{method:'DELETE'});
-      return req.then(r=>{if(!r.ok)throw new Error('HTTP '+r.status)});
-    }).catch(()=>{$('msg').textContent='Could not save to the Java backend. Is OnethingServer running?'}));
-    return;
-  }
+  if(apiMode){javaWrites.enqueue(id,items.has(id)?structuredClone(items.get(id)):null);return}
   if(!col){local();return}
   chains.set(id,(chains.get(id)||Promise.resolve()).then(()=>items.has(id)?col.doc(id).set(items.get(id)):col.doc(id).delete())
     .catch(()=>{$('msg').textContent='That change did not save. Check your connection and try it again.'}));
 }
+const chains=new Map();
 const save=(id,v)=>{items.set(id,v);write(id)};
 const remove=id=>{items.delete(id);write(id)};
+$('retryWrites').onclick=()=>javaWrites.retryAll();
 const all=k=>[...items].filter(([,v])=>v.k===k).map(([id,v])=>({id,...v}));
 const prefs=()=>items.get('prefs')||{k:'prefs',list:'main',pomo:false,timer:null};
 const setPrefs=p=>save('prefs',{...prefs(),...p});
@@ -687,6 +692,7 @@ async function useJavaApi(){
   for(const [k,v] of Object.entries(data))items.set(k,v);
   apiMode=true;
   $('msg').textContent='Saved to Java backend (onething-data.json).';
+  updateWriteStatus();
   boot();
   return true;
 }
