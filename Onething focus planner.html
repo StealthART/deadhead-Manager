@@ -3,8 +3,9 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Onething focus planner</title>
-<meta name="claude:search" content="A task manager with a focus timer. Plan tasks with time estimates in lists and columns, then work through today one task at a time with an optional Pomodoro, and review the last seven days. Also a to-do list, time tracker or planner.">
+<title>Deadhead Manager</title>
+<meta name="description" content="Deadhead Manager helps you plan tasks, focus one at a time, and review your progress.">
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48'%3E%3Crect width='48' height='48' rx='13' fill='%2317181b'/%3E%3Ctext x='24' y='34' text-anchor='middle' font-family='Arial' font-size='33' font-weight='700' fill='%23f2b441'%3ED%3C/text%3E%3C/svg%3E">
 <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@600;800&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
 /* layout: sidebar | header, four tall column panels, floating bottom bar; focus overlay */
@@ -17,6 +18,13 @@ button.p{background:var(--go);border-color:var(--go);color:var(--on)}
 .flat{background:none;border-color:transparent;padding:4px 8px}.on{background:var(--card);border-color:var(--line)}
 :focus-visible{outline:2px solid var(--go);outline-offset:2px}[hidden]{display:none!important}
 .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+#loginPage{position:fixed;inset:0;z-index:20;display:grid;place-items:center;padding:20px;background:radial-gradient(ellipse at top,#242019 0%,var(--bg) 58%)}
+.login-card{width:min(100%,390px);padding:30px;background:var(--panel);border:1px solid var(--line);border-radius:18px;box-shadow:0 18px 60px #0006;text-align:center}
+.login-brand{display:flex;align-items:center;justify-content:center;gap:10px;margin-bottom:22px;font:800 24px var(--d)}.login-brand .brand-mark{width:38px;height:38px;border-radius:12px;font-size:20px}
+.login-card h2{font:800 26px/1.15 var(--d);margin:0 0 10px}.login-card p{margin:0 0 20px;color:var(--mute)}
+.login-card button{width:100%;min-height:44px}.login-card .offline{margin-top:8px;background:transparent}
+.login-error{margin-top:14px;color:var(--hot);font-size:13px}
+@media(max-width:420px){.login-card{padding:24px 18px}.login-brand{font-size:21px}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
 </head>
@@ -27,7 +35,7 @@ aside,main{background:var(--panel);border:1px solid var(--line);border-radius:16
 aside{display:flex;flex-direction:column;gap:8px}aside button{text-align:left}
 #account{border-top:1px solid var(--line);padding-top:10px;display:flex;flex-direction:column;gap:6px}#account p{margin:0;color:var(--mute);font-size:12px;overflow-wrap:anywhere}
 main{display:flex;flex-direction:column}
-h1{font:800 22px var(--d);margin:0}#lists{display:flex;flex-direction:column;gap:2px}
+h1{font:800 18px/1.1 var(--d);margin:0;display:flex;align-items:center;gap:7px}.brand-mark{display:inline-grid;place-items:center;width:28px;height:28px;flex:none;border-radius:9px;background:var(--go);color:var(--on);font:800 15px var(--d)}#lists{display:flex;flex-direction:column;gap:2px}
 #lists button{display:flex;gap:9px;align-items:center}#lists small{margin-left:auto;color:var(--mute)}
 .badge{display:inline-grid;place-items:center;width:19px;height:19px;border-radius:5px;font-size:11px;font-weight:600;color:#111;flex:none}
 h2{font:600 16px var(--d);margin:0}#heading{font-size:24px;margin-right:6px}
@@ -37,7 +45,7 @@ h2{font:600 16px var(--d);margin:0}#heading{font-size:24px;margin-right:6px}
 <div id="toast" role="alert" hidden><div id="toastText"></div><button onclick="this.parentNode.hidden=true">Dismiss</button></div>
 <div id="app">
 <aside>
-<h1>&#9678; Onething</h1>
+<h1><span class="brand-mark" aria-hidden="true">D</span> Deadhead Manager</h1>
 <input id="search" type="search" placeholder="Search tasks" aria-label="Search tasks">
 <div class="row"><span style="color:var(--mute);margin-right:auto">Lists</span><button class="flat" id="newList" aria-label="New list">+</button></div>
 <div id="lists"></div>
@@ -46,7 +54,7 @@ h2{font:600 16px var(--d);margin:0}#heading{font-size:24px;margin-right:6px}
 <section id="account" aria-labelledby="accountHeading">
 <h2 id="accountHeading">Account</h2>
 <p id="accountStatus" role="status" aria-live="polite">Connecting to Firebase…</p>
-<button type="button" class="p" id="signInGoogle" hidden>Sign in with Google</button>
+<button type="button" class="p" id="openLogin" hidden>Sign in with Google</button>
 <button type="button" id="signOut" hidden>Sign out</button>
 <button type="button" id="importLocal" hidden>Import browser tasks</button>
 </section>
@@ -160,6 +168,16 @@ kbd{font:11px var(--b);background:var(--panel);border-radius:4px;padding:1px 5px
 <button id="focusBtn" class="p">&#9654; Start focusing</button></div>
 </main>
 </div>
+<section id="loginPage" hidden aria-labelledby="loginTitle">
+<div class="login-card">
+<div class="login-brand"><span class="brand-mark" aria-hidden="true">D</span><span>Deadhead Manager</span></div>
+<h2 id="loginTitle">Your focus, in one place.</h2>
+<p>Sign in to keep your planner in sync across devices.</p>
+<button type="button" class="p" id="signInGoogle">Continue with Google</button>
+<button type="button" class="offline" id="continueOffline">Continue without an account</button>
+<p id="loginError" class="login-error" role="status" aria-live="polite" hidden></p>
+</div>
+</section>
 <style>
 #focus{position:fixed;inset:0;background:var(--bg);overflow:auto;padding:16px;z-index:4}
 #focus>div{max-width:400px;margin:auto;background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:16px;display:flex;flex-direction:column;gap:12px;animation:focusIn .18s ease-out}
@@ -207,7 +225,7 @@ const firebaseConfig={
   measurementId:'G-7TXHNJ95ZQ'
 };
 const firebaseApp=initializeApp(firebaseConfig),auth=getAuth(firebaseApp),db=getFirestore(firebaseApp),googleProvider=new GoogleAuthProvider();
-let col=null,cloudWrites=null,ready=false,editing=null,focusing=false,accountUser=null,authResolved=false,remoteEmpty=false,pendingLocalImport=new Map(),accountError='';
+let col=null,cloudWrites=null,ready=false,editing=null,focusing=false,accountUser=null,authResolved=false,remoteEmpty=false,pendingLocalImport=new Map(),accountError='',offlineMode=false;
 
 function local(){try{localStorage.setItem(KEY,JSON.stringify([...items]))}catch{}}
 function readLocal(){try{return new Map(JSON.parse(localStorage.getItem(KEY)||'[]'))}catch{return new Map()}}
@@ -293,7 +311,7 @@ function actions(c,t){
 function tick(){
   const tm=prefs().timer,t=tm&&items.get(tm.id);
   if(t)for(const n of document.querySelectorAll('[data-run]'))n.textContent=clockText(liveSpent(n.dataset.run))+(tm.since?tm.phase==='break'?' Break':' Running':' Paused');
-  if(!t){document.title='Onething focus planner';return}
+  if(!t){document.title='Deadhead Manager';return}
   let secs=elapsed(tm);
   if(tm.since&&secs>=limit(tm)){
     beep();
@@ -306,7 +324,7 @@ function tick(){
   const text=[shown/3600,shown%3600/60,shown%60].map(n=>String(Math.floor(n)).padStart(2,'0')).join(':');
   $('clock').textContent=text;$('clock').classList.toggle('over',tm.phase==='work'&&t.est>0&&spent>t.est*60);
   $('est').textContent=t.est?(spent>t.est*60?dur(spent-t.est*60)+' over the estimate':dur(t.est*60-spent)+' left of '+t.est+'m'):dur(spent)+' spent';
-  document.title=tm.since?text+' '+t.title:'Onething focus planner';
+  document.title=tm.since?text+' '+t.title:'Deadhead Manager';
 }
 
 const COLS=[['backlog','Backlog'],['week','This Week'],['today','Today'],['done','Done']];
@@ -697,7 +715,7 @@ function useLocal(){
   $('msg').textContent='Saved in this browser only. Sign in to sync across devices.';boot();
 }
 function updateAccountUI(){
-  $('signInGoogle').hidden=!!accountUser;
+  $('openLogin').hidden=!!accountUser;
   $('signOut').hidden=!accountUser;
   $('importLocal').hidden=!(accountUser&&pendingLocalImport.size);
   if(!authResolved){$('accountStatus').textContent='Connecting to Firebase…';return}
@@ -715,10 +733,16 @@ function queueFor(userCollection){
 window.claude?.hot?.snapshot(()=>({title:$('title').value}));
 window.claude?.hot?.ready?.(d=>{if(d?.title)$('title').value=d.title});
 render();setInterval(()=>{tick();remindCheck()},500);
+$('openLogin').onclick=()=>{
+  offlineMode=false;$('app').hidden=true;$('loginPage').hidden=false;$('loginError').hidden=true;
+};
+$('continueOffline').onclick=()=>{
+  offlineMode=true;$('loginPage').hidden=true;$('app').hidden=false;useLocal();updateAccountUI();
+};
 $('signInGoogle').onclick=async()=>{
-  accountError='';updateAccountUI();
+  accountError='';$('loginError').hidden=true;updateAccountUI();
   try{await signInWithPopup(auth,googleProvider)}
-  catch(error){accountError=error.code==='auth/popup-blocked'?'The sign-in popup was blocked. Allow popups for this site and try again.':'Google sign-in failed. Check that Google is enabled in Firebase Authentication and try again.';updateAccountUI()}
+  catch(error){accountError=error.code==='auth/popup-blocked'?'The sign-in popup was blocked. Allow popups for this site and try again.':'Google sign-in failed. Check that Google is enabled in Firebase Authentication and try again.';$('loginError').textContent=accountError;$('loginError').hidden=false;updateAccountUI()}
 };
 $('signOut').onclick=async()=>{
   accountError='';
@@ -749,7 +773,12 @@ onAuthStateChanged(auth,user=>{
   accountUser=user;authResolved=true;accountError='';remoteEmpty=false;ready=false;
   items.clear();editing=adder=null;pendingLocalImport=readLocal();
   col=null;cloudWrites=null;updateAccountUI();updateWriteStatus();render();
-  if(!user){useLocal();updateAccountUI();return}
+  if(!user){
+    $('app').hidden=!offlineMode;$('loginPage').hidden=offlineMode;
+    if(offlineMode)useLocal();else $('msg').textContent='Sign in or continue without an account.';
+    updateAccountUI();return;
+  }
+  offlineMode=false;$('app').hidden=false;$('loginPage').hidden=true;
   col=collection(db,'data','users',user.uid);cloudWrites=queueFor(col);
   stopSnapshot=onSnapshot(col,snapshot=>{
     if(accountUser?.uid!==user.uid)return;
