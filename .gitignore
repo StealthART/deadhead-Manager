@@ -1,0 +1,5 @@
+*.class
+onething-data.json
+onething-data.json.tmp
+.vercel
+.DS_Store
