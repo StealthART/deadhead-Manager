@@ -724,6 +724,16 @@ function updateAccountUI(){
     ?`Signed in as ${accountUser.displayName||accountUser.email||'Google account'}. Your planner syncs to this account.${pendingLocalImport.size?(remoteEmpty?' Browser tasks are available to import.':' Browser tasks can be imported without overwriting cloud items.'):''}`
     :'Not signed in. Tasks are saved in this browser.';
 }
+function googleSignInError(error){
+  switch(error?.code){
+    case 'auth/unauthorized-domain':return 'Firebase does not authorize this website yet. In Firebase Console, open Authentication → Settings → Authorized domains and add deadhead-manager.vercel.app.';
+    case 'auth/operation-not-allowed':return 'Google sign-in is disabled for this Firebase project. Enable Google under Authentication → Sign-in method.';
+    case 'auth/popup-blocked':return 'The sign-in popup was blocked. Allow popups for this site, then try again.';
+    case 'auth/popup-closed-by-user':return 'The Google sign-in window was closed before sign-in finished. Try again when ready.';
+    case 'auth/network-request-failed':return 'Firebase could not reach Google. Check your connection and try again.';
+    default:return `Google sign-in failed (${error?.code||'unknown error'}). ${error?.message||'Check the Firebase Authentication settings and try again.'}`;
+  }
+}
 function queueFor(userCollection){
   return createWriteQueue(async(id,value)=>{
     const ref=doc(userCollection,id);
@@ -742,7 +752,7 @@ $('continueOffline').onclick=()=>{
 $('signInGoogle').onclick=async()=>{
   accountError='';$('loginError').hidden=true;updateAccountUI();
   try{await signInWithPopup(auth,googleProvider)}
-  catch(error){accountError=error.code==='auth/popup-blocked'?'The sign-in popup was blocked. Allow popups for this site and try again.':'Google sign-in failed. Check that Google is enabled in Firebase Authentication and try again.';$('loginError').textContent=accountError;$('loginError').hidden=false;updateAccountUI()}
+  catch(error){accountError=googleSignInError(error);$('loginError').textContent=accountError;$('loginError').hidden=false;updateAccountUI()}
 };
 $('signOut').onclick=async()=>{
   accountError='';
