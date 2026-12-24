@@ -33,7 +33,7 @@ public class OnethingServer {
     private static final int DEFAULT_PORT = 8080;
     private static final int MAX_BODY_BYTES = 2 * 1024 * 1024; // 2 MB
     private static final Path HTML_FILE = Path.of("Onething focus planner.html");
-    private static final Path DATA_FILE = Path.of("onething-data.json");
+    private static final Path DATA_FILE = Path.of(System.getProperty("onething.data.file", "onething-data.json"));
 
     // In-memory store mapping item ID -> raw JSON string value.
     private static final Map<String, String> STORE = new LinkedHashMap<>();
@@ -111,7 +111,7 @@ public class OnethingServer {
         }
     }
 
-    private static void handleItems(HttpExchange ex) throws IOException {
+    static void handleItems(HttpExchange ex) throws IOException {
         try (ex) {
             String method = ex.getRequestMethod().toUpperCase();
             String rawPath = ex.getRequestURI().getRawPath();
@@ -151,12 +151,11 @@ public class OnethingServer {
                 }
                 case "PUT" -> {
                     String body = readBody(ex).trim();
-                    if (body.isEmpty() || !(body.startsWith("{") && body.endsWith("}"))) {
-                        sendJson(ex, 400, "{\"error\":\"Request body must be a JSON object\"}");
+                    if (!storeItemIfJsonObject(id, body)) {
+                        sendJson(ex, 400, "{\"error\":\"Request body must be a valid JSON object\"}");
                         return;
                     }
                     synchronized (STORE) {
-                        STORE.put(id, body);
                         saveToDisk();
                     }
                     sendJson(ex, 200, "{\"ok\":true,\"id\":" + jsonString(id) + "}");
@@ -180,6 +179,15 @@ public class OnethingServer {
         if (id.contains("/") || id.contains("\\") || id.contains("..")) return false;
         for (int i = 0; i < id.length(); i++) {
             if (id.charAt(i) < 0x20) return false;
+        }
+        return true;
+    }
+
+    // Validate before changing memory so rejected requests cannot affect the persisted store.
+    static boolean storeItemIfJsonObject(String id, String body) {
+        if (!isValidId(id) || !JsonObjectValidator.isValid(body)) return false;
+        synchronized (STORE) {
+            STORE.put(id, body.trim());
         }
         return true;
     }
@@ -382,5 +390,110 @@ public class OnethingServer {
             i++;
         }
         return i;
+    }
+
+    /** Strict JSON parser used to validate complete object request bodies without dependencies. */
+    static final class JsonObjectValidator {
+        private final String input;
+        private int pos;
+
+        private JsonObjectValidator(String input) { this.input = input; }
+
+        static boolean isValid(String input) {
+            if (input == null) return false;
+            try {
+                JsonObjectValidator parser = new JsonObjectValidator(input);
+                parser.ws();
+                if (parser.peek() != '{') return false;
+                parser.object();
+                parser.ws();
+                return parser.pos == input.length();
+            } catch (IllegalArgumentException ex) {
+                return false;
+            }
+        }
+
+        private char peek() { return pos < input.length() ? input.charAt(pos) : '\0'; }
+        private char take() {
+            if (pos >= input.length()) throw bad();
+            return input.charAt(pos++);
+        }
+        private void expect(char c) { if (take() != c) throw bad(); }
+        private IllegalArgumentException bad() { return new IllegalArgumentException("Invalid JSON at " + pos); }
+        private void ws() {
+            while (pos < input.length()) {
+                char c = input.charAt(pos);
+                if (c == ' ' || c == '\t' || c == '\r' || c == '\n') pos++;
+                else break;
+            }
+        }
+        private void object() {
+            expect('{'); ws();
+            if (peek() == '}') { pos++; return; }
+            while (true) {
+                string(); ws(); expect(':'); ws(); value(); ws();
+                if (peek() == '}') { pos++; return; }
+                expect(','); ws();
+            }
+        }
+        private void array() {
+            expect('['); ws();
+            if (peek() == ']') { pos++; return; }
+            while (true) {
+                value(); ws();
+                if (peek() == ']') { pos++; return; }
+                expect(','); ws();
+            }
+        }
+        private void value() {
+            switch (peek()) {
+                case '{' -> object();
+                case '[' -> array();
+                case '"' -> string();
+                case 't' -> literal("true");
+                case 'f' -> literal("false");
+                case 'n' -> literal("null");
+                default -> number();
+            }
+        }
+        private void string() {
+            expect('"');
+            while (true) {
+                char c = take();
+                if (c == '"') return;
+                if (c < 0x20) throw bad();
+                if (c != '\\') continue;
+                char escape = take();
+                if (escape == '"' || escape == '\\' || escape == '/' || escape == 'b' || escape == 'f'
+                        || escape == 'n' || escape == 'r' || escape == 't') continue;
+                if (escape != 'u') throw bad();
+                for (int i = 0; i < 4; i++) if (!isAsciiHex(take())) throw bad();
+            }
+        }
+        private boolean isAsciiHex(char c) {
+            return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F');
+        }
+        private void literal(String text) {
+            for (int i = 0; i < text.length(); i++) if (take() != text.charAt(i)) throw bad();
+        }
+        private void number() {
+            if (peek() == '-') pos++;
+            if (peek() == '0') pos++;
+            else {
+                if (peek() < '1' || peek() > '9') throw bad();
+                while (peek() >= '0' && peek() <= '9') pos++;
+            }
+            if (peek() == '.') {
+                pos++;
+                if (peek() < '0' || peek() > '9') throw bad();
+                while (peek() >= '0' && peek() <= '9') pos++;
+            }
+            if (peek() == 'e' || peek() == 'E') {
+                pos++;
+                if (peek() == '+' || peek() == '-') pos++;
+                if (peek() < '0' || peek() > '9') throw bad();
+                while (peek() >= '0' && peek() <= '9') pos++;
+            }
+        }
     }
 }
