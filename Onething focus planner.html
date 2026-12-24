@@ -25,6 +25,7 @@ button.p{background:var(--go);border-color:var(--go);color:var(--on)}
 #app{display:grid;grid-template-columns:220px minmax(0,1fr);gap:10px;padding:10px;min-height:100vh;align-items:stretch}
 aside,main{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:14px}
 aside{display:flex;flex-direction:column;gap:8px}aside button{text-align:left}
+#account{border-top:1px solid var(--line);padding-top:10px;display:flex;flex-direction:column;gap:6px}#account p{margin:0;color:var(--mute);font-size:12px;overflow-wrap:anywhere}
 main{display:flex;flex-direction:column}
 h1{font:800 22px var(--d);margin:0}#lists{display:flex;flex-direction:column;gap:2px}
 #lists button{display:flex;gap:9px;align-items:center}#lists small{margin-left:auto;color:var(--mute)}
@@ -41,6 +42,14 @@ h2{font:600 16px var(--d);margin:0}#heading{font-size:24px;margin-right:6px}
 <div class="row"><span style="color:var(--mute);margin-right:auto">Lists</span><button class="flat" id="newList" aria-label="New list">+</button></div>
 <div id="lists"></div>
 <form id="listForm" class="row" hidden><input id="listName" placeholder="Enter list name" required maxlength="40" aria-label="List name" style="width:100%"><div id="listColors" class="swatches"></div><button class="p">Save ↵</button><button type="button" id="listCancel">Cancel</button><button type="button" id="listDelete" class="late" hidden>Delete list</button></form>
+
+<section id="account" aria-labelledby="accountHeading">
+<h2 id="accountHeading">Account</h2>
+<p id="accountStatus" role="status" aria-live="polite">Connecting to Firebase…</p>
+<button type="button" class="p" id="signInGoogle" hidden>Sign in with Google</button>
+<button type="button" id="signOut" hidden>Sign out</button>
+<button type="button" id="importLocal" hidden>Import browser tasks</button>
+</section>
 
 <span style="margin-top:auto"></span>
 <div class="foot-btns"><button class="flat" id="reportBtn">Reports</button><button class="flat" id="mode">Light or dark</button></div>
@@ -177,6 +186,9 @@ kbd{font:11px var(--b);background:var(--panel);border-radius:4px;padding:1px 5px
 </div></div>
 <script type="module">
 import {createWriteQueue} from './writeQueue.mjs';
+import {initializeApp} from 'https://www.gstatic.com/firebasejs/13.5.1/firebase-app.js';
+import {getAuth,onAuthStateChanged,GoogleAuthProvider,signInWithPopup,signOut} from 'https://www.gstatic.com/firebasejs/13.5.1/firebase-auth.js';
+import {getFirestore,collection,doc,onSnapshot,setDoc,deleteDoc,runTransaction} from 'https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js';
 const $=i=>document.getElementById(i);
 const el=(t,p={},...k)=>{const e=Object.assign(document.createElement(t),p);e.append(...k);return e};
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
@@ -184,29 +196,33 @@ const iso=(d=new Date())=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(
 const plus=n=>{const d=new Date();d.setDate(d.getDate()+n);return iso(d)};
 const dur=s=>{const m=Math.round(s/60);return m<60?m+'m':Math.floor(m/60)+'h '+(m%60)+'m'};
 const items=new Map(),KEY='onething-v1';
-let col=null,apiMode=false,ready=false,editing=null,focusing=false;
+const firebaseConfig={
+  apiKey:'AIzaSyBclstCdCdK_s8eYgZwSvdJFSJ3pOXomE',
+  authDomain:'deadhead-manager.firebaseapp.com',
+  databaseURL:'https://deadhead-manager-default-rtdb.asia-southeast1.firebasedatabase.app',
+  projectId:'deadhead-manager',
+  storageBucket:'deadhead-manager.firebasestorage.app',
+  messagingSenderId:'574765815148',
+  appId:'1:574765815148:web:55cff435cc488c56e7cf49',
+  measurementId:'G-7TXHNJ95ZQ'
+};
+const firebaseApp=initializeApp(firebaseConfig),auth=getAuth(firebaseApp),db=getFirestore(firebaseApp),googleProvider=new GoogleAuthProvider();
+let col=null,cloudWrites=null,ready=false,editing=null,focusing=false,accountUser=null,authResolved=false,remoteEmpty=false,pendingLocalImport=new Map(),accountError='';
 
 function local(){try{localStorage.setItem(KEY,JSON.stringify([...items]))}catch{}}
+function readLocal(){try{return new Map(JSON.parse(localStorage.getItem(KEY)||'[]'))}catch{return new Map()}}
 function updateWriteStatus(){
-  const states=javaWrites.states(),failed=states.filter(x=>x.status==='error').length,saving=states.filter(x=>x.status==='saving').length;
+  const states=cloudWrites?.states()||[],failed=states.filter(x=>x.status==='error').length,saving=states.filter(x=>x.status==='saving').length;
   $('retryWrites').hidden=!failed;
-  $('writeStatus').textContent=failed?`${failed} change${failed===1?' is':'s are'} unsaved. Retry to save.`:saving?'Saving changes…':apiMode?'All changes saved to Java backend.':'';
+  $('writeStatus').textContent=failed?`${failed} change${failed===1?' is':'s are'} unsaved. Retry to save.`:saving?'Saving changes…':accountUser&&states.length?'All changes saved to your account.':'';
 }
-const javaWrites=createWriteQueue(async(id,value)=>{
-  const url='/api/items/'+encodeURIComponent(id);
-  const response=await fetch(url,value===null?{method:'DELETE'}:{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify(value)});
-  if(!response.ok)throw new Error('HTTP '+response.status);
-},updateWriteStatus);
 function write(id){
-  if(apiMode){javaWrites.enqueue(id,items.has(id)?structuredClone(items.get(id)):null);return}
-  if(!col){local();return}
-  chains.set(id,(chains.get(id)||Promise.resolve()).then(()=>items.has(id)?col.doc(id).set(items.get(id)):col.doc(id).delete())
-    .catch(()=>{$('msg').textContent='That change did not save. Check your connection and try it again.'}));
+  if(accountUser){if(col&&cloudWrites)cloudWrites.enqueue(id,items.has(id)?structuredClone(items.get(id)):null);return}
+  local();
 }
-const chains=new Map();
 const save=(id,v)=>{items.set(id,v);write(id)};
 const remove=id=>{items.delete(id);write(id)};
-$('retryWrites').onclick=()=>javaWrites.retryAll();
+$('retryWrites').onclick=()=>cloudWrites?.retryAll();
 const all=k=>[...items].filter(([,v])=>v.k===k).map(([id,v])=>({id,...v}));
 const prefs=()=>items.get('prefs')||{k:'prefs',list:'main',pomo:false,timer:null};
 const setPrefs=p=>save('prefs',{...prefs(),...p});
@@ -677,43 +693,77 @@ $('pomo').onchange=e=>{const tm=prefs().timer,running=tm?.since;flush();setPrefs
 
 function boot(){ready=true;render()}
 function useLocal(){
-  try{JSON.parse(localStorage.getItem(KEY)||'[]').forEach(([k,v])=>items.set(k,v))}catch{}
-  $('msg').textContent='Saved in this browser only.';boot();
+  items.clear();for(const [k,v] of readLocal())items.set(k,v);
+  $('msg').textContent='Saved in this browser only. Sign in to sync across devices.';boot();
+}
+function updateAccountUI(){
+  $('signInGoogle').hidden=!!accountUser;
+  $('signOut').hidden=!accountUser;
+  $('importLocal').hidden=!(accountUser&&pendingLocalImport.size);
+  if(!authResolved){$('accountStatus').textContent='Connecting to Firebase…';return}
+  if(accountError){$('accountStatus').textContent=accountError;return}
+  $('accountStatus').textContent=accountUser
+    ?`Signed in as ${accountUser.displayName||accountUser.email||'Google account'}. Your planner syncs to this account.${pendingLocalImport.size?(remoteEmpty?' Browser tasks are available to import.':' Browser tasks can be imported without overwriting cloud items.'):''}`
+    :'Not signed in. Tasks are saved in this browser.';
+}
+function queueFor(userCollection){
+  return createWriteQueue(async(id,value)=>{
+    const ref=doc(userCollection,id);
+    if(value===null)await deleteDoc(ref);else await setDoc(ref,value);
+  },updateWriteStatus);
 }
 window.claude?.hot?.snapshot(()=>({title:$('title').value}));
 window.claude?.hot?.ready?.(d=>{if(d?.title)$('title').value=d.title});
 render();setInterval(()=>{tick();remindCheck()},500);
-async function useJavaApi(){
-  if(location.protocol!=='http:'&&location.protocol!=='https:')return false;
-  const r=await fetch('/api/items',{cache:'no-store'});
-  if(!r.ok)return false;
-  const data=await r.json();
-  items.clear();
-  for(const [k,v] of Object.entries(data))items.set(k,v);
-  apiMode=true;
-  $('msg').textContent='Saved to Java backend (onething-data.json).';
-  updateWriteStatus();
-  boot();
-  return true;
-}
-(async()=>{
-  const db=await window.claude?.use?.('db'),user=db&&await window.claude.use('user'),id=user&&await user.id();
-  if(!id){
-    if(await useJavaApi().catch(()=>false))return;
-    useLocal();return;
-  }
-  col=db.collection('data/users/'+id);
-  const slow=setTimeout(()=>{$('msg').textContent='Still loading. Check your connection.'},10000);
-  col.onSnapshot(s=>{
-    clearTimeout(slow);
-    if(!ready&&!s.docs.length&&s.metadata?.fromCache)return;
-    const seen=new Set(s.docs.map(d=>d.id));
-    for(const k of [...items.keys()])if(!seen.has(k))items.delete(k);
-    s.docs.forEach(d=>items.set(d.id,structuredClone(d.data())));
+$('signInGoogle').onclick=async()=>{
+  accountError='';updateAccountUI();
+  try{await signInWithPopup(auth,googleProvider)}
+  catch(error){accountError=error.code==='auth/popup-blocked'?'The sign-in popup was blocked. Allow popups for this site and try again.':'Google sign-in failed. Check that Google is enabled in Firebase Authentication and try again.';updateAccountUI()}
+};
+$('signOut').onclick=async()=>{
+  accountError='';
+  try{await signOut(auth)}catch{accountError='Could not sign out. Please try again.';updateAccountUI()}
+};
+$('importLocal').onclick=async()=>{
+  const user=accountUser,userCollection=col,entries=[...pendingLocalImport];
+  if(!user||!userCollection||!entries.length)return;
+  if(!confirm(`Import ${entries.length} browser items into ${user.email||'this account'}? Items already in the cloud account will be kept.`))return;
+  try{
+    let imported=0,skipped=0;
+    for(const [id,value] of entries){
+      if(accountUser?.uid!==user.uid)return;
+      const added=await runTransaction(db,async transaction=>{
+        const ref=doc(userCollection,id),existing=await transaction.get(ref);
+        if(existing.exists())return false;
+        transaction.set(ref,value);return true;
+      });
+      if(added)imported++;else skipped++;
+    }
+    pendingLocalImport.clear();accountError='';updateAccountUI();
+    $('msg').textContent=`Imported ${imported} browser item${imported===1?'':'s'}; kept ${skipped} existing cloud item${skipped===1?'':'s'}. Your original browser copy is still preserved.`;
+  }catch{accountError='Import failed. Your browser copy is still available; check Firestore rules and try again.';updateAccountUI()}
+};
+let stopSnapshot=null;
+onAuthStateChanged(auth,user=>{
+  stopSnapshot?.();stopSnapshot=null;
+  accountUser=user;authResolved=true;accountError='';remoteEmpty=false;ready=false;
+  items.clear();editing=adder=null;pendingLocalImport=readLocal();
+  col=null;cloudWrites=null;updateAccountUI();updateWriteStatus();render();
+  if(!user){useLocal();updateAccountUI();return}
+  col=collection(db,'data','users',user.uid);cloudWrites=queueFor(col);
+  stopSnapshot=onSnapshot(col,snapshot=>{
+    if(accountUser?.uid!==user.uid)return;
+    remoteEmpty=snapshot.empty;items.clear();
+    snapshot.forEach(item=>items.set(item.id,structuredClone(item.data())));
     $('msg').textContent='Saved to your account. Only you can see your tasks.';
-    ready=true;render();
-  },()=>{clearTimeout(slow);$('msg').textContent='Your tasks could not load. Reload the page to try again.'});
-})().catch(()=>{col=null;useLocal()});
+    ready=true;updateAccountUI();updateWriteStatus();render();
+  },error=>{
+    if(accountUser?.uid!==user.uid)return;
+    ready=false;accountError='Could not load planner data. Check your internet connection and Firestore security rules.';
+    $('msg').textContent='Your account data did not load. No local data was shown.';
+    updateAccountUI();updateWriteStatus();render();
+  });
+});
 </script>
 </body>
 </html>
