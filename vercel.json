@@ -2,7 +2,7 @@
   "rewrites": [
     {
       "source": "/",
-      "destination": "/Onething%20focus%20planner.html"
+      "destination": "/deadhead-manager.html"
     }
   ]
 }
