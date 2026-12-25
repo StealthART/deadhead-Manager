@@ -24,6 +24,9 @@ import java.util.concurrent.Executors;
  *
  * Endpoints:
  *   GET    /                 -> serves "deadhead-manager.html"
+ *   GET    /styles.css        -> serves "styles.css"
+ *   GET    /app.js            -> serves "app.js"
+ *   GET    /writeQueue.mjs    -> serves "writeQueue.mjs"
  *   GET    /api/health       -> {"status":"ok","items":N}
  *   GET    /api/items        -> JSON object { "<id>": <itemJson>, ... }
  *   PUT    /api/items/{id}   -> save/update one item (JSON body)
@@ -82,18 +85,28 @@ public class DeadheadManagerServer {
             }
             String path = ex.getRequestURI().getPath();
             if ("/".equals(path) || "/index.html".equals(path) || "/deadhead-manager.html".equals(path)) {
-                byte[] html = Files.readAllBytes(HTML_FILE);
-                ex.getResponseHeaders().set("Content-Type", "text/html; charset=utf-8");
-                ex.getResponseHeaders().set("Cache-Control", "no-store");
-                ex.sendResponseHeaders(200, html.length);
-                try (OutputStream out = ex.getResponseBody()) {
-                    out.write(html);
-                }
+                sendStaticFile(ex, HTML_FILE, "text/html; charset=utf-8");
+            } else if ("/styles.css".equals(path)) {
+                sendStaticFile(ex, Path.of("styles.css"), "text/css");
+            } else if ("/app.js".equals(path)) {
+                sendStaticFile(ex, Path.of("app.js"), "text/javascript");
+            } else if ("/writeQueue.mjs".equals(path)) {
+                sendStaticFile(ex, Path.of("writeQueue.mjs"), "text/javascript");
             } else if ("/favicon.ico".equals(path)) {
                 ex.sendResponseHeaders(204, -1);
             } else {
                 sendJson(ex, 404, "{\"error\":\"Not found\"}");
             }
+        }
+    }
+
+    private static void sendStaticFile(HttpExchange ex, Path file, String contentType) throws IOException {
+        byte[] content = Files.readAllBytes(file);
+        ex.getResponseHeaders().set("Content-Type", contentType);
+        ex.getResponseHeaders().set("Cache-Control", "no-store");
+        ex.sendResponseHeaders(200, content.length);
+        try (OutputStream out = ex.getResponseBody()) {
+            out.write(content);
         }
     }
 
