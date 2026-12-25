@@ -16,23 +16,23 @@ import java.util.Map;
 import java.util.concurrent.Executors;
 
 /**
- * Zero-dependency single-file Java backend for "Onething focus planner.html".
+ * Zero-dependency single-file Java backend for "deadhead-manager.html".
  *
  * Run:
- *   java OnethingServer.java
- *   java OnethingServer.java 9090   (optional custom port)
+ *   java DeadheadManagerServer.java
+ *   java DeadheadManagerServer.java 9090   (optional custom port)
  *
  * Endpoints:
- *   GET    /                 -> serves "Onething focus planner.html"
+ *   GET    /                 -> serves "deadhead-manager.html"
  *   GET    /api/health       -> {"status":"ok","items":N}
  *   GET    /api/items        -> JSON object { "<id>": <itemJson>, ... }
  *   PUT    /api/items/{id}   -> save/update one item (JSON body)
  *   DELETE /api/items/{id}   -> delete one item
  */
-public class OnethingServer {
+public class DeadheadManagerServer {
     private static final int DEFAULT_PORT = 8080;
     private static final int MAX_BODY_BYTES = 2 * 1024 * 1024; // 2 MB
-    private static final Path HTML_FILE = Path.of("Onething focus planner.html");
+    private static final Path HTML_FILE = Path.of("deadhead-manager.html");
     private static final Path DATA_FILE = Path.of(System.getProperty("onething.data.file", "onething-data.json"));
 
     // In-memory store mapping item ID -> raw JSON string value.
@@ -50,12 +50,12 @@ public class OnethingServer {
         HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", port), 0);
         server.setExecutor(Executors.newVirtualThreadPerTaskExecutor());
 
-        server.createContext("/api/health", OnethingServer::handleHealth);
-        server.createContext("/api/items", OnethingServer::handleItems);
-        server.createContext("/", OnethingServer::handleStatic);
+        server.createContext("/api/health", DeadheadManagerServer::handleHealth);
+        server.createContext("/api/items", DeadheadManagerServer::handleItems);
+        server.createContext("/", DeadheadManagerServer::handleStatic);
 
         server.start();
-        System.out.println("Onething server running at http://127.0.0.1:" + port + "/");
+        System.out.println("Deadhead Manager server running at http://127.0.0.1:" + port + "/");
         System.out.println("Frontend: " + HTML_FILE.toAbsolutePath());
         System.out.println("Data:     " + DATA_FILE.toAbsolutePath() + " (" + STORE.size() + " items loaded)");
         System.out.println("Press Ctrl+C to stop.");
@@ -81,7 +81,7 @@ public class OnethingServer {
                 return;
             }
             String path = ex.getRequestURI().getPath();
-            if ("/".equals(path) || "/index.html".equals(path) || "/Onething focus planner.html".equals(path)) {
+            if ("/".equals(path) || "/index.html".equals(path) || "/deadhead-manager.html".equals(path)) {
                 byte[] html = Files.readAllBytes(HTML_FILE);
                 ex.getResponseHeaders().set("Content-Type", "text/html; charset=utf-8");
                 ex.getResponseHeaders().set("Cache-Control", "no-store");

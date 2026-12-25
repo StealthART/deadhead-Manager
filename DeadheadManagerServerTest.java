@@ -1,4 +1,4 @@
-/** Focused dependency-free regression checks. Run with: javac OnethingServer.java OnethingServerTest.java && java OnethingServerTest */
+/** Focused dependency-free regression checks. Run with: javac DeadheadManagerServer.java DeadheadManagerServerTest.java && java DeadheadManagerServerTest */
 import com.sun.net.httpserver.Headers;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpContext;
@@ -12,16 +12,16 @@ import java.net.URI;
 import java.nio.file.Files;
 import java.nio.file.Path;
 
-public final class OnethingServerTest {
+public final class DeadheadManagerServerTest {
     private static int checks;
 
     public static void main(String[] args) throws Exception {
-        Path dataFile = Files.createTempDirectory("onething-server-test").resolve("items.json");
+        Path dataFile = Files.createTempDirectory("deadhead-manager-server-test").resolve("items.json");
         System.setProperty("onething.data.file", dataFile.toString());
         validObjects();
         malformedObjects();
         rejectedPutDoesNotChangeStoreOrDisk(dataFile);
-        System.out.println("OnethingServerTest: " + checks + " checks passed");
+        System.out.println("DeadheadManagerServerTest: " + checks + " checks passed");
     }
 
     private static void validObjects() {
@@ -31,7 +31,7 @@ public final class OnethingServerTest {
             "{\"escapes\":\"quote: \\\" slash: \\/ slash2: \\\\ newline: \\n tab: \\t unicode: \\u263A\"}",
             "{\"array\":[[],[\"x\",{\"y\":0}]],\"negative\":-0,\"fraction\":0.12,\"exp\":1E-2}"
         };
-        for (String value : values) check(OnethingServer.JsonObjectValidator.isValid(value), "expected valid: " + value);
+        for (String value : values) check(DeadheadManagerServer.JsonObjectValidator.isValid(value), "expected valid: " + value);
     }
 
     private static void malformedObjects() {
@@ -41,24 +41,24 @@ public final class OnethingServerTest {
             "{\"a\":\\\"bad\\\"}", "{\"a\":\"bad\\q\"}", "{\"a\":\"bad\\u12G4\"}",
             "{\"a\":\"raw\nnewline\"}", "{\"a\":[1,2}", "{\"a\":{]}", "{} trailing"
         };
-        for (String value : values) check(!OnethingServer.JsonObjectValidator.isValid(value), "expected invalid: " + value);
+        for (String value : values) check(!DeadheadManagerServer.JsonObjectValidator.isValid(value), "expected invalid: " + value);
     }
 
     private static void rejectedPutDoesNotChangeStoreOrDisk(Path dataFile) throws Exception {
         String id = "integrity-test-item";
         String original = "{\"k\":\"task\",\"title\":\"confirmed\"}";
         FakeExchange valid = request("PUT", "/api/items/" + id, original);
-        OnethingServer.handleItems(valid);
+        DeadheadManagerServer.handleItems(valid);
         check(valid.status == 200, "valid object PUT should succeed");
         byte[] persistedSnapshot = Files.readAllBytes(dataFile);
 
         FakeExchange invalid = request("PUT", "/api/items/" + id, "{broken}");
-        OnethingServer.handleItems(invalid);
+        DeadheadManagerServer.handleItems(invalid);
         check(invalid.status == 400, "malformed object PUT should return HTTP 400");
         check(java.util.Arrays.equals(persistedSnapshot, Files.readAllBytes(dataFile)), "rejected PUT must leave the disk file unchanged");
 
         FakeExchange read = request("GET", "/api/items/" + id, "");
-        OnethingServer.handleItems(read);
+        DeadheadManagerServer.handleItems(read);
         check(read.status == 200 && original.equals(read.response.toString()), "rejected PUT must preserve the existing item");
         Files.deleteIfExists(dataFile);
         Files.deleteIfExists(dataFile.getParent());
