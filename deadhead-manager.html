@@ -15,9 +15,13 @@
 <div id="toast" role="alert" hidden><div id="toastText"></div><button onclick="this.parentNode.hidden=true">Dismiss</button></div>
 <div id="app">
 <aside id="rail" aria-label="Main navigation">
-<div class="rail-brand" data-tooltip="Deadhead Manager" aria-label="Deadhead Manager"><span class="brand-mark" aria-hidden="true">D</span></div>
+<button type="button" id="sidebarToggle" class="rail-button sidebar-toggle" aria-label="Expand sidebar" aria-expanded="false"></button>
+<div class="rail-brand" data-tooltip="Deadhead Manager" aria-label="Deadhead Manager"><span class="brand-mark" aria-hidden="true">D</span><span class="sidebar-name">Deadhead Manager</span></div>
 <nav class="rail-nav" aria-label="Planner tools">
 <button type="button" id="openSearch" class="rail-button" data-tooltip="Search" aria-label="Search tasks" aria-controls="sideDrawer" aria-expanded="false"></button>
+</nav>
+<div id="sidebarLists" class="sidebar-lists" role="group" aria-label="Task lists"></div>
+<nav class="rail-nav" aria-label="List and account controls">
 <button type="button" id="openLists" class="rail-button" data-tooltip="Lists" aria-label="Open lists" aria-controls="sideDrawer" aria-expanded="false"></button>
 <button type="button" id="openAccount" class="rail-button" data-tooltip="Account" aria-label="Open account" aria-controls="sideDrawer" aria-expanded="false"></button>
 </nav>

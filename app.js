@@ -202,12 +202,24 @@ const ICON={
   more:'<circle cx="12" cy="5" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="12" cy="19" r="1"/>',
   chevronDown:'<path d="m6 9 6 6 6-6"/>',
   chevronUp:'<path d="m6 15 6-6 6 6"/>',
-  collapse:'<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16m5-11-3 3 3 3"/>'
+  collapse:'<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16m5-11-3 3 3 3"/>',
+  railExpand:'<path d="m9 18 6-6-6-6"/>',
+  railCollapse:'<path d="m15 18-6-6 6-6"/>'
 };
 const svgMarkup=k=>`<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON[k]}</svg>`;
 function icon(k,label,onclick){const b=btn('',onclick,{className:'ico',title:label,ariaLabel:label});b.innerHTML=svgMarkup(k);return b}
 function iconLabel(k,label,onclick,p={}){const b=btn('',onclick,p);b.append(el('span',{className:'button-icon',innerHTML:svgMarkup(k),'aria-hidden':'true'}),el('span',{textContent:label}));return b}
-for(const [id,key] of [['openSearch','search'],['openLists','list'],['openAccount','user'],['reportBtn','report'],['mode','theme'],['newList','plus'],['closeDrawer','close']])$(id).innerHTML=svgMarkup(key);
+for(const [id,key,label] of [['openSearch','search','Search'],['openLists','list','Manage lists'],['openAccount','user','Account'],['reportBtn','report','Reports'],['mode','theme','Theme']]){
+  $(id).innerHTML=svgMarkup(key);$(id).append(el('span',{className:'rail-label',textContent:label}));
+}
+for(const [id,key] of [['newList','plus'],['closeDrawer','close']])$(id).innerHTML=svgMarkup(key);
+function updateSidebar(){
+  const expanded=!!prefs().sidebarExpanded,label=expanded?'Collapse sidebar':'Expand sidebar',toggle=$('sidebarToggle');
+  document.documentElement.dataset.sidebar=expanded?'expanded':'collapsed';
+  toggle.setAttribute('aria-expanded',String(expanded));toggle.setAttribute('aria-label',label);toggle.title=label;
+  toggle.innerHTML=svgMarkup(expanded?'railCollapse':'railExpand');
+}
+$('sidebarToggle').onclick=()=>{setPrefs({sidebarExpanded:!prefs().sidebarExpanded});updateSidebar()};
 
 let activeDrawer=null,lastDrawerTrigger=null;
 function openDrawer(name,trigger){
@@ -301,7 +313,7 @@ function composer(id,col){
   const est=field('Estimate',{placeholder:'+ EST',value:hm(t.est)});
   const chips=el('div',{className:'chips'},...[[15,'15m'],[30,'30m'],[60,'1h'],[90,'1.5h'],[120,'2h']].map(([m,n])=>btn(n,()=>est.value=hm(m),{onmousedown:e=>e.preventDefault()})));
   const dateLabel=el('span',{className:'dlabel'});
-  const time=el('div',{className:'time'+(id?' editing':'')},el('div',{className:'line'},...(id?[spent,el('span',{textContent:'/'})]:[]),est),...(id?[dateLabel]:[]),chips);
+  const time=el('div',{className:'time'+(id?' editing':'' )},el('div',{className:'line'},...(id?[spent,el('span',{textContent:'/'})]:[]),est,...(id?[dateLabel]:[])),chips);
   time.addEventListener('focusin',()=>time.classList.remove('editing'));
   const listBadge=el('span',{className:'lp'}),drawList=()=>listBadge.replaceChildren(badge(listName(list.value),list.value),el('span',{textContent:'⌄'}),list);
   list.onchange=drawList;drawList();
@@ -330,14 +342,14 @@ function composer(id,col){
   const toggle=(node,focus)=>()=>{node.hidden=!node.hidden;mark();if(!node.hidden)focus.focus()};
   const subB=icon('subs','Subtasks',toggle(subBox,subIn)),noteB=icon('notes','Notes',toggle(notes,notes)),tagB=icon('tag','Tags',toggle(tags,picker.input));
   subBox.hidden=!subs.length;notes.hidden=!t.notes;tags.hidden=!id&&!t.tags?.length;
-  function mark(){dateLabel.textContent=d.due?'📅 '+when({due:d.due,time:d.time}):'';calB.classList.toggle('sel',!!(d.due||d.deadline||d.remind||d.habit));subB.classList.toggle('sel',!subBox.hidden);noteB.classList.toggle('sel',!notes.hidden);tagB.classList.toggle('sel',!tags.hidden)}
+  function mark(){dateLabel.textContent=d.due?'📅 '+when({due:d.due}):'';dateLabel.title=d.due?when({due:d.due,time:d.time}):'';calB.classList.toggle('sel',!!(d.due||d.deadline||d.remind||d.habit));subB.classList.toggle('sel',!subBox.hidden);noteB.classList.toggle('sel',!notes.hidden);tagB.classList.toggle('sel',!tags.hidden)}
   mark();
 
   const close=()=>{if(id)editor=null;else adder=null;render()};
-  const tagRow=id?el('div',{className:'tagrow'},icon('tag','Tags',()=>picker.input.focus()),tags):tags;
+  const tagRow=id?el('div',{className:'tagrow'},icon('tag','Tags',()=>picker.input.focus()),tags):el('div',{className:'tagrow'},tagB,tags);
   const save_=el('button',{className:'save'},id?'Save ':'Add task ',el('kbd',{textContent:'↵'}));
-  f.append(el('div',{className:'top'},title,listBadge),time,tagRow,subBox,notes,
-    el('div',{className:'line foot2'},calB,subB,noteB,...(id?[]:[tagB]),el('span'),...(id?[btn('Esc',close,{className:'flat'})]:[]),save_));
+  f.append(el('div',{className:'top'},title,listBadge),time,tagRow,
+    el('div',{className:'line foot2'},calB,subB,noteB,el('span'),btn('Esc',close,{className:'flat'}),save_),subBox,notes);
   f.onsubmit=e=>{
     e.preventDefault();addSub();picker.add();const name=title.value.trim();if(!name){title.focus();return}
     const now=id?items.get(id):null;if(id&&!now)return close();
@@ -361,13 +373,32 @@ const openSubs=new Set();
 const when=t=>{if(!t.due)return'';const clock=t.time?new Date('2000-01-01T'+t.time).toLocaleTimeString([],{hour:'numeric',minute:t.time.endsWith(':00')?undefined:'2-digit'}):'';
   if(t.due===iso())return clock||'Today';
   const d=new Date(t.due+'T12:00').toLocaleDateString([],t.due<=plus(6)&&t.due>iso()?{weekday:'short'}:{month:'short',day:'numeric'});return d+(clock?' '+clock:'')};
+function persistedDetails(key,label,children,className){
+  const saved=prefs().disclosures||{},section=el('details',{className});
+  section.open=saved[key]??true;
+  section.append(el('summary',{textContent:label}),...children);
+  section.addEventListener('toggle',()=>{
+    const current=prefs().disclosures||{};
+    if((current[key]??true)===section.open)return;
+    setPrefs({disclosures:{...current,[key]:section.open}});
+  });
+  return section;
+}
+function scheduledDayLabel(day){
+  if(day===iso())return'Today';
+  if(day===plus(1))return'Tomorrow';
+  const date=new Date(day+'T12:00');
+  if(day>plus(1)&&day<=plus(6))return date.toLocaleDateString([],{weekday:'long'});
+  const options=date.getFullYear()===new Date().getFullYear()?{month:'short',day:'numeric'}:{month:'short',day:'numeric',year:'numeric'};
+  return date.toLocaleDateString([],options);
+}
 function card(t){
   if(editor?.id===t.id)return editor.node;
   const completed=!!t.doneOn,motion=taskMotion.get(t.id),c=el('div',{className:'task'+(completed?' done':'')+(motion?' task-'+motion:''),draggable:!completed});
   if(motion)taskMotion.delete(t.id);
   const box=el('input',{type:'checkbox',checked:!!t.doneOn,ariaLabel:'Done: '+t.title,onchange:e=>act(()=>complete(t.id,e.target.checked))});
   const hb=habitOf(t),turn=hb&&t.due&&slotsOn(hb,t.due)[t.count||0];
-  const date=el('span',{className:'when'+(t.due&&t.due<iso()&&!hb?' late':''),textContent:when(t)+(turn?.l?' '+turn.l:'')+(hb?' ↻':'')});
+  const date=el('span',{className:'when'+(t.due?' scheduled':'')+(t.due&&t.due<iso()&&!hb?' late':''),textContent:when(t)+(turn?.l?' '+turn.l:'')+(hb?' ↻':'')});
   c.append(box,btn(t.title,()=>edit(t.id),{className:'name'}),el('span',{className:'right'},date,badge(listName(t.list),t.list)));
   if(t.notes)c.append(el('div',{className:'note',textContent:t.notes,title:t.notes}));
   if(t.tags?.length)c.append(el('div',{className:'tags'},...t.tags.map(g=>tagChip(g))));
@@ -388,7 +419,7 @@ function card(t){
   }
   const tm=prefs().timer,mine=!completed&&tm?.id===t.id;
   if(mine)c.classList.add('live');
-  const time=el('span',{className:'spent-est',textContent:`${long(t.spent/60)} spent / ${t.est?long(t.est):'No estimate'}`});
+  const time=el('span',{className:'spent-est',textContent:completed?long(t.spent/60):`${long(t.spent/60)} / ${t.est?long(t.est):'+ EST'}`});
   const clock=mine?el('span',{className:'timer-readout',textContent:clockText(liveSpent(t.id))+(tm.since?tm.phase==='break'?' Break':' Running':' Paused')}):null;
   if(clock)clock.dataset.run=t.id;
   c.append(el('div',{className:'foot'},time,...(clock?[clock]:[])),...(completed?[]:[actions(c,t)]));
@@ -426,14 +457,14 @@ function renderBoard(){
       const expand=btn(`${name} · ${ts.length}`,toggle,{className:'flat',title:'Expand '+name,ariaLabel:'Expand '+name});
       expand.setAttribute('aria-expanded','false');box.append(expand);return box;
     }
-    const total=every.reduce((a,t)=>a+t.est,0),month=every.filter(t=>t.doneOn?.startsWith(iso().slice(0,7))).length;
-    const totalLabel=c==='done'&&month?`${dur(total*60)} est · ${month} mo`:`${dur(total*60)} est`;
+    const month=every.filter(t=>t.doneOn?.startsWith(iso().slice(0,7))).length;
+    const totalLabel=c==='done'&&month?`${month} completed this month`:'';
     const adding=adder?.col===c;
     const addControl=c==='done'?null:icon(adding?'close':'plus',adding?'Cancel adding task':`Add task to ${name}`,()=>{
       if(adder?.col===c){adder=null;render()}else openAdder(c);
     });
     const collapse=icon('collapse',`Collapse ${name}`,toggle);collapse.classList.add('collapse-button');collapse.setAttribute('aria-expanded','true');
-    box.append(el('div',{className:'ch'},el('h2',{textContent:name}),el('span',{className:'count column-total',textContent:totalLabel,title:`Estimated ${long(total)}${c==='done'?`; ${month} completed this month`:''}`}),
+    box.append(el('div',{className:'ch'},el('h2',{textContent:name}),el('span',{className:'count column-total',textContent:totalLabel,title:totalLabel}),
       ...(addControl?[addControl]:[]),collapse));
     if(c==='done'){
       for(const d of new Set(ts.map(t=>t.doneOn))){const g=ts.filter(t=>t.doneOn===d);box.append(el('div',{className:'dayhead'},new Date(d+'T12:00').toLocaleDateString([],{weekday:'short',month:'short',day:'numeric'}),el('span',{textContent:g.length+(g.length===1?' task':' tasks')})),...g.map(doneCard))}
@@ -441,11 +472,20 @@ function renderBoard(){
     const cols=c==='week'?['week','today']:[c],done=tasks('done').filter(t=>cols.includes(t.col)&&t.doneOn>=plus(c==='today'?0:-6)).length,n=done+cols.flatMap(tasks).length;
     if(n)box.append(el('div',{className:'bar'},el('progress',{max:n,value:done}),`${done}/${n} DONE`));
     if(adding)box.append(adder.node);
-    const recurring=c==='today'?[]:ts.filter(habitOf),later=ts.filter(t=>!recurring.includes(t)&&(c==='today'?t.time:t.due&&t.due>iso()));
-    later.sort((a,b)=>(a.due+(a.time||'')).localeCompare(b.due+(b.time||'')));
-    box.append(...ts.filter(t=>!recurring.includes(t)&&!later.includes(t)).map(card));
-    if(later.length)box.append(el('div',{className:'sect',textContent:`${later.length} scheduled ${later.length===1?'task':'tasks'}${c==='week'?' this week':c==='today'?' today':''}`}),...later.map(card));
-    if(recurring.length)box.append(el('div',{className:'sect',textContent:'Recurring'}),...recurring.map(card));
+    const recurring=c==='today'?[]:ts.filter(habitOf),scheduled=ts.filter(t=>!recurring.includes(t)&&(t.due||t.time));
+    const taskItems=ts.filter(t=>!scheduled.includes(t)),taskEstimate=taskItems.reduce((sum,t)=>sum+t.est,0);
+    const regular=taskItems.filter(t=>!recurring.includes(t)),taskContent=[];
+    if(regular.length)taskContent.push(...regular.map(card));
+    if(recurring.length)taskContent.push(el('div',{className:'sect',textContent:'Recurring'}),...recurring.map(card));
+    if(!taskContent.length)taskContent.push(el('p',{className:'count',textContent:'No tasks.'}));
+    const taskLabel=`Tasks · ${taskItems.length}`+(taskEstimate?` · ${long(taskEstimate)}`:'');
+    box.append(persistedDetails(`tasks:${c}`,taskLabel,taskContent,'task-section tasks-section'));
+    const byDate=new Map();
+    for(const t of scheduled){const day=t.due||iso();if(!byDate.has(day))byDate.set(day,[]);byDate.get(day).push(t)}
+    const scheduleContent=byDate.size?[...byDate].sort(([a],[b])=>a.localeCompare(b)).map(([day,group])=>
+      persistedDetails(`scheduled-day:${c}:${day}`,`${scheduledDayLabel(day)} · ${group.length}`,group.map(card),'schedule-day')
+    ): [el('p',{className:'count',textContent:'No scheduled tasks.'})];
+    box.append(persistedDetails(`scheduled:${c}`,`Scheduled · ${scheduled.length}`,scheduleContent,'task-section scheduled-section'));
     if(c==='today')box.append(iconLabel('play','Start focusing',()=>$('focusBtn').click(),{className:'blitz'}));
     return box;
   }));
@@ -552,18 +592,29 @@ function render(){
     else if(!previousTaskStates.get(id)&&done)taskMotion.set(id,'completing');
   }
   previousTaskStates=taskStates;
+  updateSidebar();
   document.documentElement.dataset.mode=prefs().mode||'dark';
   const light=prefs().mode==='light';
   $('mode').setAttribute('aria-label',`Switch to ${light?'dark':'light'} mode`);
   $('mode').setAttribute('data-tooltip',`Switch to ${light?'dark':'light'} mode`);
   $('mode').title=`Switch to ${light?'dark':'light'} mode`;
   const open=all('task').filter(t=>!t.doneOn);
-  $('lists').replaceChildren(...[['all','All lists'],...listOptions()].map(([id,name])=>{
-    const b=btn('',()=>{setPrefs({list:id});editor=adder=null;render()},{className:'flat pick'+(id===cur?' on':'')});
-    b.append(badge(name,id),name,el('small',{textContent:open.filter(t=>id==='all'||t.list===id).length}));
+  const listEntries=[['all','All lists'],...listOptions()];
+  const selectList=id=>{setPrefs({list:id});editor=adder=null;render()};
+  const taskCount=id=>open.filter(t=>id==='all'||t.list===id).length;
+  $('lists').replaceChildren(...listEntries.map(([id,name])=>{
+    const b=btn('',()=>selectList(id),{className:'flat pick'+(id===cur?' on':'')});
+    b.append(badge(name,id),name,el('small',{textContent:taskCount(id)}));
     const edit=id==='all'?null:icon('edit','Edit or delete list',()=>listEditor(id));
     if(edit)edit.classList.add('list-edit');
     return el('div',{className:'lrow'},b,...(edit?[edit]:[]))}));
+  $('sidebarLists').replaceChildren(el('div',{className:'sidebar-list-heading',textContent:'Lists'}),
+    ...listEntries.map(([id,name])=>{
+      const b=btn('',()=>selectList(id),{className:'sidebar-list'+(id===cur?' on':'')});
+      b.setAttribute('aria-pressed',String(id===cur));
+      b.append(el('span',{className:'sidebar-list-name',textContent:name}),el('small',{textContent:taskCount(id)}));
+      return b
+    }));
   $('heading').textContent=cur==='all'?'All lists':listName(cur);
   const g=$('tagFilter').value,all_=[...new Set(all('task').flatMap(t=>t.tags||[]))];
   $('tagFilter').replaceChildren(el('option',{value:'',textContent:'All tags'}),...all_.map(x=>el('option',{value:x,textContent:x})));$('tagFilter').value=all_.includes(g)?g:'';
