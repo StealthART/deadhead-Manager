@@ -98,7 +98,18 @@ function cardMenu(c,t){
   lists.onchange=()=>act(()=>put({id:t.id,...items.get(t.id)},{list:lists.value}));
   const hist=el('div',{className:'count',hidden:true},...((t.log||[]).length?[...t.log].reverse().map(([at,sec])=>el('div',{textContent:new Date(at).toLocaleString([],{dateStyle:'medium',timeStyle:'short'})+', '+clockText(sec)})):['No time tracked yet.']));
   const del=btn('Delete',()=>{if(del.textContent==='Delete'){del.textContent='Click again to delete';return}if(prefs().timer?.id===t.id)flush(true);act(()=>remove(t.id))},{className:'late'});
-  c.append(el('div',{className:'menu'},el('label',{},'Change list ',lists),btn('History',()=>{hist.hidden=!hist.hidden}),hist,del));
+  const menu=el('div',{className:'menu'},el('label',{},'Change list ',lists));
+  if(prefs().view==='matrix'){
+    const options=[['unsorted','Unsorted'],['do','Do first'],['schedule','Schedule'],['delegate','Delegate'],['later','Drop or later']];
+    const current=t.urgent===undefined&&t.imp===undefined?'unsorted':t.urgent&&t.imp?'do':t.imp?'schedule':t.urgent?'delegate':'later';
+    const placement=select('Move to quadrant',options,current);
+    placement.onchange=()=>act(()=>{
+      const flags=placement.value==='unsorted'?{urgent:undefined,imp:undefined}:{urgent:placement.value==='do'||placement.value==='delegate',imp:placement.value==='do'||placement.value==='schedule'};
+      put({id:t.id,...items.get(t.id)},flags)
+    });
+    menu.append(el('label',{},'Matrix placement ',placement));
+  }
+  menu.append(btn('History',()=>{hist.hidden=!hist.hidden}),hist,del);c.append(menu);
 }
 function actions(c,t){
   const at=COLS.findIndex(x=>x[0]===where(t)),go=n=>act(()=>move(t.id,COLS[n][0]));
@@ -126,7 +137,7 @@ function tick(){
 }
 
 const COLS=[['backlog','Backlog'],['week','This Week'],['today','Today'],['done','Done']];
-let editor=null,adder=null,month=0;const undos=[],redos=[];
+let editor=null,adder=null,month=0,lastView=null,previousTaskStates=null;const taskMotion=new Map(),undos=[],redos=[];
 function act(fn){
   const a=new Map(items);fn();const ch=[];
   for(const id of new Set([...a.keys(),...items.keys()]))if(id!=='prefs'&&a.get(id)!==items.get(id))ch.push([id,a.get(id),items.get(id)]);
@@ -352,7 +363,8 @@ const when=t=>{if(!t.due)return'';const clock=t.time?new Date('2000-01-01T'+t.ti
   const d=new Date(t.due+'T12:00').toLocaleDateString([],t.due<=plus(6)&&t.due>iso()?{weekday:'short'}:{month:'short',day:'numeric'});return d+(clock?' '+clock:'')};
 function card(t){
   if(editor?.id===t.id)return editor.node;
-  const completed=!!t.doneOn,c=el('div',{className:'task'+(completed?' done':''),draggable:!completed});
+  const completed=!!t.doneOn,motion=taskMotion.get(t.id),c=el('div',{className:'task'+(completed?' done':'')+(motion?' task-'+motion:''),draggable:!completed});
+  if(motion)taskMotion.delete(t.id);
   const box=el('input',{type:'checkbox',checked:!!t.doneOn,ariaLabel:'Done: '+t.title,onchange:e=>act(()=>complete(t.id,e.target.checked))});
   const hb=habitOf(t),turn=hb&&t.due&&slotsOn(hb,t.due)[t.count||0];
   const date=el('span',{className:'when'+(t.due&&t.due<iso()&&!hb?' late':''),textContent:when(t)+(turn?.l?' '+turn.l:'')+(hb?' ↻':'')});
@@ -469,7 +481,15 @@ function renderCal(){
   const fmt=(d,o)=>d.toLocaleDateString([],o);
   const label=mode==='month'?fmt(start,{month:'long',year:'numeric'}):mode==='day'?fmt(start,{weekday:'long',month:'short',day:'numeric',year:'numeric'}):`${fmt(start,{month:'short',day:'numeric'})} – ${fmt(last,{month:'short',day:'numeric',year:'numeric'})}`;
   const chip=t=>{const b=btn(t.title,()=>{setPrefs({view:'board',hidden:[]});edit(t.id)},{draggable:true,title:t.title});b.ondragstart=e=>e.dataTransfer.setData('text',t.id);return b};
-  const slot=(due,time,cls,list)=>{const c=el('div',{className:cls},...list.map(t=>{const b=chip(t);if(time){const minutes=Number(t.est)||30;const height=Math.max(22,Math.min(88,minutes/60*44));b.classList.add('cal-event');b.style.height=height+'px';b.title=`${t.title}${t.est?' · '+t.est+'m estimate':''}`}return b}));if(adder?.col==='cal'&&adder.key===due+time)c.append(adder.node);
+  const slot=(due,time,cls,list,row=null,colIndex=null)=>{
+    const c=el('div',{className:cls+(row===null?'':' cal-slot')},...list.map(t=>{const b=chip(t);if(time){const minutes=Number(t.est)||30;const height=Math.max(22,Math.min(88,minutes/60*44));b.classList.add('cal-event');b.style.height=height+'px';b.title=`${t.title}${t.est?' · '+t.est+'m estimate':''}`}return b}));
+    if(row!==null){
+      c.dataset.slotRow=row;c.dataset.slotCol=colIndex;c.dataset.due=due;c.dataset.time=time;
+      const date=new Date(due+'T12:00').toLocaleDateString([],{weekday:'long',month:'long',day:'numeric'});
+      const add=btn('Add',()=>slotAdder(due,time),{className:'slot-add',ariaLabel:`Add task on ${date}${time?' at '+time:' all day'}`});
+      add.tabIndex=-1;c.prepend(add)
+    }
+    if(adder?.col==='cal'&&adder.key===due+time)c.append(adder.node);
     c.onclick=e=>{if(e.target===c)slotAdder(due,time)};droppable(c,id=>setSlot(id,due,time));return c};
 
   const side=el('div',{className:'side'},el('h2',{textContent:'Unscheduled'}),el('div',{className:'count',textContent:'Drag tasks into the calendar, or click a slot to create one.'}));
@@ -488,18 +508,29 @@ function renderCal(){
     for(let i=0;i<start.getDay();i++)cells.push(el('div'));
     const len=new Date(start.getFullYear(),start.getMonth()+1,0).getDate();
     for(let d=1;d<=len;d++){const key=iso(new Date(start.getFullYear(),start.getMonth(),d,12));
-      const c=slot(key,'','day'+(key===today?' now':''),open.filter(t=>t.due===key));c.prepend(btn(String(d),()=>slotAdder(key,''),{className:'flat'}));cells.push(c)}
+      const c=slot(key,'','day'+(key===today?' now':''),open.filter(t=>t.due===key));c.prepend(btn(String(d),()=>slotAdder(key,''),{className:'flat',ariaLabel:`Add task on ${fmt(new Date(key+'T12:00'),{weekday:'long',month:'long',day:'numeric'})}`}));cells.push(c)}
     grid=el('div',{className:'grid'},...cells);
   }else{
     const days=[...Array(n)].map((_,i)=>addDays(start,i));
     const cells=[el('div',{className:'hd'}),...days.map(d=>el('div',{className:'hd'+(iso(d)===today?' now':''),textContent:fmt(d,{weekday:'short',day:'numeric'})})),
-      el('div',{textContent:'All day',className:'ad'}),...days.map(d=>slot(iso(d),'','ad'+(iso(d)===today?' today-col':''),open.filter(t=>t.due===iso(d)&&!t.time)))];
+      el('div',{textContent:'All day',className:'ad'}),...days.map((d,i)=>slot(iso(d),'','ad'+(iso(d)===today?' today-col':''),open.filter(t=>t.due===iso(d)&&!t.time),0,i))];
     for(let h=0;h<24;h++){
       const time=String(h).padStart(2,'0')+':00';
       cells.push(el('div',{textContent:new Date(2000,0,1,h).toLocaleTimeString([],{hour:'numeric'}),id:'h'+h}),
-        ...days.map(d=>{const key=iso(d),past=key<today||key===today&&h<now.getHours(),todayCol=key===today?' today-col':'';return slot(key,time,(past?'past':'')+todayCol,open.filter(t=>t.due===key&&t.time?.slice(0,2)===time.slice(0,2)))}));
+        ...days.map((d,i)=>{const key=iso(d),past=key<today||key===today&&h<now.getHours(),todayCol=key===today?' today-col':'';return slot(key,time,(past?'past':'')+todayCol,open.filter(t=>t.due===key&&t.time?.slice(0,2)===time.slice(0,2)),h+1,i)}));
     }
-    grid=el('div',{className:'times'},...cells);grid.style.setProperty('--n',n);
+    grid=el('div',{className:'times',role:'group',ariaLabel:'Calendar schedule'},...cells);grid.style.setProperty('--n',n);
+    const focusDay=Math.max(0,days.findIndex(d=>iso(d)===today)),focusRow=now.getHours()+1;
+    const activeSlot=grid.querySelector(`[data-slot-row="${focusRow}"][data-slot-col="${focusDay}"] .slot-add`)||grid.querySelector('.slot-add');
+    if(activeSlot)activeSlot.tabIndex=0;
+    grid.onkeydown=e=>{
+      const add=e.target.closest('.slot-add'),cell=add?.closest('.cal-slot');if(!cell)return;
+      const row=Number(cell.dataset.slotRow),column=Number(cell.dataset.slotCol),move={ArrowLeft:[row,column-1],ArrowRight:[row,column+1],ArrowUp:[row-1,column],ArrowDown:[row+1,column]}[e.key];
+      if(move){
+        const [nextRow,nextColumn]=move,target=grid.querySelector(`[data-slot-row="${nextRow}"][data-slot-col="${nextColumn}"] .slot-add`);
+        if(target){e.preventDefault();add.tabIndex=-1;target.tabIndex=0;target.focus()}
+      }
+    };
   }
   const old=$('cal').querySelector('.times')?.scrollTop,oldSide=$('cal').querySelector('.side')?.scrollTop;
   const sched=el('div',{className:'sched'},el('div',{className:'row'},el('h2',{textContent:label,style:'margin-right:auto'}),
@@ -515,6 +546,12 @@ function doneCard(t){
 
 function render(){
   const focused=document.activeElement,cur=curList(),view=prefs().view||'board';
+  const taskStates=new Map(all('task').map(t=>[t.id,!!t.doneOn]));
+  if(previousTaskStates)for(const [id,done] of taskStates){
+    if(!previousTaskStates.has(id))taskMotion.set(id,'entering');
+    else if(!previousTaskStates.get(id)&&done)taskMotion.set(id,'completing');
+  }
+  previousTaskStates=taskStates;
   document.documentElement.dataset.mode=prefs().mode||'dark';
   const light=prefs().mode==='light';
   $('mode').setAttribute('aria-label',`Switch to ${light?'dark':'light'} mode`);
@@ -532,9 +569,17 @@ function render(){
   $('tagFilter').replaceChildren(el('option',{value:'',textContent:'All tags'}),...all_.map(x=>el('option',{value:x,textContent:x})));$('tagFilter').value=all_.includes(g)?g:'';
   $('tagFilter').hidden=!all_.length;
   $('undo').disabled=!undos.length;$('redo').disabled=!redos.length;
-  document.querySelectorAll('#views button').forEach(b=>b.classList.toggle('on',b.dataset.v===view));
+  const viewChanged=lastView!==null&&lastView!==view;lastView=view;
+  document.querySelectorAll('#views button').forEach(b=>{b.classList.toggle('on',b.dataset.v===view);b.setAttribute('aria-pressed',String(b.dataset.v===view))});
   $('focusBtn').hidden=view==='board'&&!(prefs().hidden||[]).includes('today');
-  for(const [v,i,f] of [['board','board',renderBoard],['matrix','matrix',renderMatrix],['cal','cal',renderCal]]){$(i).hidden=view!==v;if(view===v)f();else $(i).replaceChildren()}
+  for(const [v,i,f] of [['board','board',renderBoard],['matrix','matrix',renderMatrix],['cal','cal',renderCal]]){
+    const root=$(i);root.hidden=view!==v;
+    if(view===v){
+      if(viewChanged){root.classList.remove('view-entering');void root.offsetWidth;root.classList.add('view-entering')}
+      root.onanimationend=e=>{if(e.target===root&&e.animationName==='viewEnter')root.classList.remove('view-entering')};
+      f()
+    }else root.replaceChildren()
+  }
   if(ready&&!all('task').length&&view==='board')$('board').querySelector('.today')?.append(btn('Add example tasks',()=>act(()=>[['Plan the day','today',10],['Write project proposal','today',45],['Review budget','week',30]].forEach(([a,c,e],i)=>save('t'+uid()+i,{k:'task',list:'main',title:a+' (example)',col:c,est:e,spent:0,order:Date.now()+i,notes:'',subs:[],due:'',rep:'',doneOn:''})))));
   const left=tasks('today').reduce((a,t)=>a+Math.max(0,t.est*60-t.spent),0);
   $('plan').textContent=left?`${dur(left)} of work left today. Finish around ${new Date(Date.now()+left*1000).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'})}.`:'';
@@ -542,7 +587,7 @@ function render(){
   const max=Math.max(1,...days.map(d=>d.secs));
   $('total').textContent=`${dur(days.reduce((a,d)=>a+d.secs,0))} focused, ${days.reduce((a,d)=>a+d.done,0)} done`;
   $('bars').replaceChildren(...days.map(d=>{const bar=el('i');bar.style.height=d.secs?Math.max(2,d.secs/max*62)+'%':'0%';return el('div',{},dur(d.secs),bar,new Date(d.d+'T12:00').toLocaleDateString([],{weekday:'short'}),el('span',{textContent:d.done+' done'}))}));
-  renderFocus();
+  renderFocus();taskMotion.clear();
   if((editor?.node.contains(focused)||adder?.node.contains(focused))&&focused.isConnected)focused.focus();
 }
 function renderFocus(){
