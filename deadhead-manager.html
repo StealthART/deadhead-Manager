@@ -14,13 +14,31 @@
 
 <div id="toast" role="alert" hidden><div id="toastText"></div><button onclick="this.parentNode.hidden=true">Dismiss</button></div>
 <div id="app">
-<aside>
-<h1><span class="brand-mark" aria-hidden="true">D</span> Deadhead Manager</h1>
+<aside id="rail" aria-label="Main navigation">
+<div class="rail-brand" data-tooltip="Deadhead Manager" aria-label="Deadhead Manager"><span class="brand-mark" aria-hidden="true">D</span></div>
+<nav class="rail-nav" aria-label="Planner tools">
+<button type="button" id="openSearch" class="rail-button" data-tooltip="Search" aria-label="Search tasks" aria-controls="sideDrawer" aria-expanded="false"></button>
+<button type="button" id="openLists" class="rail-button" data-tooltip="Lists" aria-label="Open lists" aria-controls="sideDrawer" aria-expanded="false"></button>
+<button type="button" id="openAccount" class="rail-button" data-tooltip="Account" aria-label="Open account" aria-controls="sideDrawer" aria-expanded="false"></button>
+</nav>
+<div class="rail-spacer"></div>
+<button type="button" id="reportBtn" class="rail-button" data-tooltip="Reports" aria-label="Toggle reports" aria-pressed="false"></button>
+<button type="button" id="mode" class="rail-button" data-tooltip="Switch to light mode" aria-label="Switch to light mode"></button>
+</aside>
+<div id="drawerBackdrop" hidden></div>
+<aside id="sideDrawer" role="dialog" aria-modal="true" aria-labelledby="drawerTitle" hidden>
+<div class="drawer-header"><h2 id="drawerTitle" tabindex="-1"></h2><button type="button" id="closeDrawer" class="icon-button" aria-label="Close panel" data-tooltip="Close"></button></div>
+<div class="drawer-content">
+<section id="searchPanel" class="drawer-panel" hidden>
+<label for="search">Search tasks</label>
 <input id="search" type="search" placeholder="Search tasks" aria-label="Search tasks">
-<div class="row"><span style="color:var(--mute);margin-right:auto">Lists</span><button class="flat" id="newList" aria-label="New list">+</button></div>
+</section>
+<section id="listsPanel" class="drawer-panel" hidden>
+<div class="row drawer-section-title"><h2>Lists</h2><button type="button" class="icon-button" id="newList" aria-label="New list" data-tooltip="New list"></button></div>
 <div id="lists"></div>
-<form id="listForm" class="row" hidden><input id="listName" placeholder="Enter list name" required maxlength="40" aria-label="List name" style="width:100%"><div id="listColors" class="swatches"></div><button class="p">Save ↵</button><button type="button" id="listCancel">Cancel</button><button type="button" id="listDelete" class="late" hidden>Delete list</button></form>
-
+<form id="listForm" class="row" hidden><input id="listName" placeholder="Enter list name" required maxlength="40" aria-label="List name" style="width:100%"><div id="listColors" class="swatches"></div><button class="p">Save</button><button type="button" id="listCancel">Cancel</button><button type="button" id="listDelete" class="late" hidden>Delete list</button></form>
+</section>
+<section id="accountPanel" class="drawer-panel" hidden>
 <section id="account" aria-labelledby="accountHeading">
 <h2 id="accountHeading">Account</h2>
 <p id="accountStatus" role="status" aria-live="polite">Connecting to Firebase…</p>
@@ -28,23 +46,31 @@
 <button type="button" id="signOut" hidden>Sign out</button>
 <button type="button" id="importLocal" hidden>Import browser tasks</button>
 </section>
-
-<span style="margin-top:auto"></span>
-<div class="foot-btns"><button class="flat" id="reportBtn">Reports</button><button class="flat" id="mode">Light or dark</button></div>
+</section>
+</div>
 </aside>
 <main>
-<div class="row"><h2 id="heading"></h2><button class="flat" id="undo" aria-label="Undo">&#8630;</button><button class="flat" id="redo" aria-label="Redo">&#8631;</button>
+<header id="appHeader">
+<h2 id="heading"></h2>
+<div class="header-controls">
+<div class="history-controls" aria-label="History">
+<button type="button" class="icon-button" id="undo" aria-label="Undo" title="Undo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14 4 9l5-5M4 9h9a7 7 0 0 1 0 14h-2"/></svg></button>
+<button type="button" class="icon-button" id="redo" aria-label="Redo" title="Redo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 14 5-5-5-5m5 5h-9a7 7 0 0 0 0 14h2"/></svg></button>
+</div>
 <select id="tagFilter" aria-label="Filter by tag"></select>
-<div id="views"><button class="flat" data-v="board">Board</button><button class="flat" data-v="matrix">Matrix</button><button class="flat" data-v="cal">Calendar</button></div></div>
+<div id="views" role="group" aria-label="Planner view"><button type="button" class="flat" data-v="board">Board</button><button type="button" class="flat" data-v="matrix">Matrix</button><button type="button" class="flat" data-v="cal">Calendar</button></div>
+<span id="writeStatus" class="sync-indicator" role="status" aria-live="polite" data-state="connecting">Connecting</span>
+</div>
+</header>
 <div id="msg" role="status">Loading your tasks…</div>
-<div class="row"><span id="writeStatus" role="status" aria-live="polite"></span><button type="button" id="retryWrites" hidden>Retry unsaved changes</button></div>
+<button type="button" id="retryWrites" hidden>Retry unsaved changes</button>
 <div id="plan"></div>
 
 <div id="board"></div><div id="matrix" hidden></div><div id="cal" hidden></div>
 
 <section id="report" hidden><h2>Last 7 days <span id="total" class="count"></span></h2><div id="bars"></div></section>
 <div id="dock"><form id="add"><input id="title" placeholder="Add a task, e.g. Write proposal 45m" maxlength="200" aria-label="New task" autocomplete="off">
-<select id="addCol" aria-label="Column"><option value="today">Today</option><option value="week">This week</option><option value="backlog">Backlog</option></select><button>Add</button></form>
+<select id="addCol" aria-label="Column"><option value="today">Today</option><option value="week">This week</option><option value="backlog">Backlog</option></select><button class="p">Add</button></form>
 <button id="focusBtn" class="p">&#9654; Start focusing</button></div>
 </main>
 </div>

@@ -27,7 +27,10 @@ function readLocal(){try{return new Map(JSON.parse(localStorage.getItem(KEY)||'[
 function updateWriteStatus(){
   const states=cloudWrites?.states()||[],failed=states.filter(x=>x.status==='error').length,saving=states.filter(x=>x.status==='saving').length;
   $('retryWrites').hidden=!failed;
-  $('writeStatus').textContent=failed?`${failed} change${failed===1?' is':'s are'} unsaved. Retry to save.`:saving?'Saving changes…':accountUser&&states.length?'All changes saved to your account.':'';
+  const state=failed||accountError?'error':saving?'saving':accountUser?(ready?'synced':'connecting'):offlineMode?'local':authResolved?'offline':'connecting';
+  $('writeStatus').dataset.state=state;
+  $('writeStatus').textContent=state==='error'?'Sync issue':state==='saving'?'Syncing':state==='synced'?'Synced':state==='local'?'On this device':state==='offline'?'Sign in to sync':'Connecting';
+  $('writeStatus').title=failed?`${failed} change${failed===1?' is':'s are'} not synced.`:accountError||'Planner sync status';
 }
 function write(id){
   if(accountUser){if(col&&cloudWrites)cloudWrites.enqueue(id,items.has(id)?structuredClone(items.get(id)):null);return}
@@ -169,8 +172,56 @@ function tagPicker(chosen){
 const shown=t=>{const q=$('search').value.trim().toLowerCase(),g=$('tagFilter').value;return(!q||(t.title+' '+t.notes).toLowerCase().includes(q))&&(!g||(t.tags||[]).includes(g))};
 const btn=(text,onclick,p={})=>el('button',{type:'button',textContent:text,onclick,...p});
 
-const ICON={cal:'<path d="M5 6h14v14H5zM5 10h14M9 4v4M15 4v4"/>',subs:'<path d="M4 7l2 2 3-3M4 16l2 2 3-3M12 8h8M12 17h8"/>',notes:'<path d="M7 4h7l4 4v12H7zM10 12h5M10 16h5"/>',tag:'<path d="M4 4h8l8 8-8 8-8-8zM8.5 8.5h.01"/>'};
-function icon(k,label,onclick){const b=btn('',onclick,{className:'ico',title:label,ariaLabel:label});b.innerHTML=`<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON[k]}</svg>`;return b}
+const ICON={
+  cal:'<path d="M5 6h14v14H5zM5 10h14M9 4v4M15 4v4"/>',
+  subs:'<path d="M4 7l2 2 3-3M4 16l2 2 3-3M12 8h8M12 17h8"/>',
+  notes:'<path d="M7 4h7l4 4v12H7zM10 12h5M10 16h5"/>',
+  tag:'<path d="M4 4h8l8 8-8 8-8-8zM8.5 8.5h.01"/>',
+  search:'<circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 4 4"/>',
+  list:'<path d="M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01"/>',
+  user:'<circle cx="12" cy="8" r="3.5"/><path d="M5 21a7 7 0 0 1 14 0"/>',
+  report:'<path d="M4 20V10h4v10M10 20V4h4v16M16 20v-7h4v7"/>',
+  theme:'<circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.42 1.42m11.3 11.3 1.42 1.42M2 12h2m16 0h2M4.93 19.07l1.42-1.42m11.3-11.3 1.42-1.42"/>',
+  edit:'<path d="m15 5 4 4M4 20l4-.8L19 8a2.1 2.1 0 0 0-3-3L5 16z"/>',
+  plus:'<path d="M12 5v14M5 12h14"/>',
+  close:'<path d="m6 6 12 12M18 6 6 18"/>'
+};
+const svgMarkup=k=>`<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON[k]}</svg>`;
+function icon(k,label,onclick){const b=btn('',onclick,{className:'ico',title:label,ariaLabel:label});b.innerHTML=svgMarkup(k);return b}
+for(const [id,key] of [['openSearch','search'],['openLists','list'],['openAccount','user'],['reportBtn','report'],['mode','theme'],['newList','plus'],['closeDrawer','close']])$(id).innerHTML=svgMarkup(key);
+
+let activeDrawer=null,lastDrawerTrigger=null;
+function openDrawer(name,trigger){
+  if(activeDrawer===name){closeDrawer();return}
+  activeDrawer=name;lastDrawerTrigger=trigger;
+  const names={search:'Search',lists:'Lists',account:'Account'};
+  $('drawerTitle').textContent=names[name];
+  for(const panel of document.querySelectorAll('.drawer-panel'))panel.hidden=panel.id!==name+'Panel';
+  $('sideDrawer').hidden=false;$('drawerBackdrop').hidden=false;
+  for(const id of ['openSearch','openLists','openAccount'])$(id).setAttribute('aria-expanded',String($(id)===trigger));
+  (name==='search'?$('search'):$('drawerTitle')).focus();
+}
+function closeDrawer(){
+  if(!activeDrawer)return;
+  activeDrawer=null;$('sideDrawer').hidden=true;$('drawerBackdrop').hidden=true;
+  for(const id of ['openSearch','openLists','openAccount'])$(id).setAttribute('aria-expanded','false');
+  if(lastDrawerTrigger?.isConnected)lastDrawerTrigger.focus();
+  lastDrawerTrigger=null;
+}
+for(const [id,name] of [['openSearch','search'],['openLists','lists'],['openAccount','account']])$(id).onclick=()=>openDrawer(name,$(id));
+$('closeDrawer').onclick=closeDrawer;$('drawerBackdrop').onclick=closeDrawer;
+document.addEventListener('keydown',e=>{
+  if($('sideDrawer').hidden)return;
+  if(e.key==='Escape'){e.preventDefault();closeDrawer();return}
+  if(e.key==='Tab'){
+    const focusable=[...$('sideDrawer').querySelectorAll('button:not([disabled]),input:not([disabled]),select:not([disabled]),[tabindex="0"]')].filter(x=>!x.closest('[hidden]'));
+    if(!focusable.length)return;
+    const first=focusable[0],last=focusable.at(-1);
+    const index=focusable.indexOf(document.activeElement);
+    if(e.shiftKey&&(index===0||index<0)){e.preventDefault();last.focus()}
+    else if(!e.shiftKey&&(index===focusable.length-1||index<0)){e.preventDefault();first.focus()}
+  }
+});
 const field=(label,p={})=>el('input',{ariaLabel:label,placeholder:label,...p});
 const select=(label,opts,val)=>{const x=el('select',{ariaLabel:label},...opts.map(([v,n])=>el('option',{value:v,textContent:n})));x.value=val;return x};
 const hm=m=>m?Math.floor(m/60)+':'+String(m%60).padStart(2,'0'):'';
@@ -430,11 +481,17 @@ function doneCard(t){
 function render(){
   const focused=document.activeElement,cur=curList(),view=prefs().view||'board';
   document.documentElement.dataset.mode=prefs().mode||'dark';
+  const light=prefs().mode==='light';
+  $('mode').setAttribute('aria-label',`Switch to ${light?'dark':'light'} mode`);
+  $('mode').setAttribute('data-tooltip',`Switch to ${light?'dark':'light'} mode`);
+  $('mode').title=`Switch to ${light?'dark':'light'} mode`;
   const open=all('task').filter(t=>!t.doneOn);
   $('lists').replaceChildren(...[['all','All lists'],...listOptions()].map(([id,name])=>{
     const b=btn('',()=>{setPrefs({list:id});editor=adder=null;render()},{className:'flat pick'+(id===cur?' on':'')});
     b.append(badge(name,id),name,el('small',{textContent:open.filter(t=>id==='all'||t.list===id).length}));
-    return el('div',{className:'lrow'},b,...(id==='all'?[]:[btn('✎',()=>listEditor(id),{className:'flat',title:'Edit or delete list',ariaLabel:'Edit '+name})]))}));
+    const edit=id==='all'?null:icon('edit','Edit or delete list',()=>listEditor(id));
+    if(edit)edit.classList.add('list-edit');
+    return el('div',{className:'lrow'},b,...(edit?[edit]:[]))}));
   $('heading').textContent=cur==='all'?'All lists':listName(cur);
   const g=$('tagFilter').value,all_=[...new Set(all('task').flatMap(t=>t.tags||[]))];
   $('tagFilter').replaceChildren(el('option',{value:'',textContent:'All tags'}),...all_.map(x=>el('option',{value:x,textContent:x})));$('tagFilter').value=all_.includes(g)?g:'';
@@ -493,7 +550,7 @@ $('listForm').onsubmit=e=>{e.preventDefault();if(!ready)return;const name=$('lis
 $('listDelete').onclick=()=>{const id=listEditing;if(!armed){armed=true;$('listDelete').textContent='Delete it and its tasks?';return}
   if(all('task').some(t=>t.list===id&&t.id===prefs().timer?.id))flush(true);
   closeList();editor=adder=null;setPrefs({list:'main'});act(()=>{all('task').filter(t=>t.list===id).forEach(t=>remove(t.id));remove(id)})};
-$('reportBtn').onclick=()=>{$('report').hidden=!$('report').hidden;if(!$('report').hidden)$('report').scrollIntoView({behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'auto':'smooth'})};
+$('reportBtn').onclick=()=>{$('report').hidden=!$('report').hidden;$('reportBtn').setAttribute('aria-pressed',String(!$('report').hidden));if(!$('report').hidden)$('report').scrollIntoView({behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'auto':'smooth'})};
 const audio=()=>{try{ac||=new AudioContext();ac.resume()}catch{}};
 document.addEventListener('click',()=>audio(),{once:true});
 $('focusBtn').onclick=()=>{if(!ready)return;audio();focusing=true;const q=tasks('today');if(!q.some(t=>t.id===prefs().timer?.id)&&q.length)start(q[0].id);render()};
@@ -507,7 +564,7 @@ $('pomo').onchange=e=>{const tm=prefs().timer,running=tm?.since;flush();setPrefs
 function boot(){ready=true;render()}
 function useLocal(){
   items.clear();for(const [k,v] of readLocal())items.set(k,v);
-  $('msg').textContent='Saved in this browser only. Sign in to sync across devices.';boot();
+  $('msg').textContent='';$('msg').hidden=true;boot();updateWriteStatus();
 }
 function updateAccountUI(){
   $('openLogin').hidden=!!accountUser;
@@ -539,7 +596,7 @@ window.claude?.hot?.snapshot(()=>({title:$('title').value}));
 window.claude?.hot?.ready?.(d=>{if(d?.title)$('title').value=d.title});
 render();setInterval(()=>{tick();remindCheck()},500);
 $('openLogin').onclick=()=>{
-  offlineMode=false;$('app').hidden=true;$('loginPage').hidden=false;$('loginError').hidden=true;
+  closeDrawer();offlineMode=false;$('app').hidden=true;$('loginPage').hidden=false;$('loginError').hidden=true;
 };
 $('continueOffline').onclick=()=>{
   offlineMode=true;$('loginPage').hidden=true;$('app').hidden=false;useLocal();updateAccountUI();
@@ -570,6 +627,7 @@ $('importLocal').onclick=async()=>{
     }
     pendingLocalImport.clear();accountError='';updateAccountUI();
     $('msg').textContent=`Imported ${imported} browser item${imported===1?'':'s'}; kept ${skipped} existing cloud item${skipped===1?'':'s'}. Your original browser copy is still preserved.`;
+    $('msg').hidden=false;
   }catch{accountError='Import failed. Your browser copy is still available; check Firestore rules and try again.';updateAccountUI()}
 };
 let stopSnapshot=null;
@@ -589,12 +647,12 @@ onAuthStateChanged(auth,user=>{
     if(accountUser?.uid!==user.uid)return;
     remoteEmpty=snapshot.empty;items.clear();
     snapshot.forEach(item=>items.set(item.id,structuredClone(item.data())));
-    $('msg').textContent='Saved to your account. Only you can see your tasks.';
+    $('msg').textContent='';$('msg').hidden=true;
     ready=true;updateAccountUI();updateWriteStatus();render();
   },error=>{
     if(accountUser?.uid!==user.uid)return;
     ready=false;accountError='Could not load planner data. Check your internet connection and Firestore security rules.';
-    $('msg').textContent='Your account data did not load. No local data was shown.';
+    $('msg').textContent='Your account data did not load. No local data was shown.';$('msg').hidden=false;
     updateAccountUI();updateWriteStatus();render();
   });
 });
