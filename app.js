@@ -440,9 +440,16 @@ function renderBoard(){
 }
 function renderMatrix(){
   const open=['backlog','week','today'].flatMap(tasks).filter(shown);
-  $('matrix').replaceChildren(...[['Do first',true,true],['Schedule',false,true],['Delegate',true,false],['Drop or later',false,false]].map(([name,u,i])=>{
-    const box=el('div',{className:'col'},el('h2',{textContent:name}),el('div',{className:'count',textContent:`${u?'Urgent':'Not urgent'}, ${i?'important':'not important'}`}),...open.filter(t=>!!t.urgent===u&&!!t.imp===i).map(card));
-    droppable(box,id=>put({id,...items.get(id)},{urgent:u,imp:i}));return box}));
+  const unsorted=open.filter(t=>t.urgent===undefined&&t.imp===undefined);
+  const side=el('aside',{className:'matrix-unsorted'},el('h2',{textContent:'Unsorted'}),el('div',{className:'count',textContent:`${unsorted.length} ${unsorted.length===1?'task':'tasks'} · Not urgent or important`}),...unsorted.map(card));
+  droppable(side,id=>put({id,...items.get(id)},{urgent:false,imp:false}));
+  const grid=el('div',{className:'matrix-grid'},...[['Do first','q-do',true,true],['Schedule','q-schedule',false,true],['Delegate','q-delegate',true,false],['Drop or later','q-later',false,false]].map(([name,cls,u,i])=>{
+    const itemsInQuadrant=open.filter(t=>(!u&&!i?(t.urgent!==undefined||t.imp!==undefined):true)&&!!t.urgent===u&&!!t.imp===i);
+    const box=el('section',{className:`matrix-quadrant ${cls}`},el('div',{className:'matrix-quadrant-heading'},el('h2',{textContent:name}),el('span',{className:'matrix-count',textContent:itemsInQuadrant.length})),el('div',{className:'count',textContent:`${u?'Urgent':'Not urgent'} · ${i?'Important':'Not important'}`}),...itemsInQuadrant.map(card));
+    droppable(box,id=>put({id,...items.get(id)},{urgent:u,imp:i}));
+    return box
+  }));
+  $('matrix').replaceChildren(el('div',{className:'matrix-layout'},side,grid));
 }
 const addDays=(d,n)=>{const x=new Date(d);x.setDate(x.getDate()+n);return x};
 function setSlot(id,due,time){const t={id,...items.get(id)};put(t,{due,time,col:due>iso()?'week':due?'today':t.col})}
@@ -462,19 +469,22 @@ function renderCal(){
   const fmt=(d,o)=>d.toLocaleDateString([],o);
   const label=mode==='month'?fmt(start,{month:'long',year:'numeric'}):mode==='day'?fmt(start,{weekday:'long',month:'short',day:'numeric',year:'numeric'}):`${fmt(start,{month:'short',day:'numeric'})} – ${fmt(last,{month:'short',day:'numeric',year:'numeric'})}`;
   const chip=t=>{const b=btn(t.title,()=>{setPrefs({view:'board',hidden:[]});edit(t.id)},{draggable:true,title:t.title});b.ondragstart=e=>e.dataTransfer.setData('text',t.id);return b};
-  const slot=(due,time,cls,list)=>{const c=el('div',{className:cls},...list.map(chip));if(adder?.col==='cal'&&adder.key===due+time)c.append(adder.node);
+  const slot=(due,time,cls,list)=>{const c=el('div',{className:cls},...list.map(t=>{const b=chip(t);if(time){const minutes=Number(t.est)||30;const height=Math.max(22,Math.min(88,minutes/60*44));b.classList.add('cal-event');b.style.height=height+'px';b.title=`${t.title}${t.est?' · '+t.est+'m estimate':''}`}return b}));if(adder?.col==='cal'&&adder.key===due+time)c.append(adder.node);
     c.onclick=e=>{if(e.target===c)slotAdder(due,time)};droppable(c,id=>setSlot(id,due,time));return c};
 
   const side=el('div',{className:'side'},el('h2',{textContent:'Unscheduled'}),el('div',{className:'count',textContent:'Drag tasks into the calendar, or click a slot to create one.'}));
   droppable(side,id=>setSlot(id,'',''));
   for(const [c,name] of [['today','Today'],['week','This week'],['backlog','Backlog']]){
     const ts=tasks(c).filter(t=>!t.due&&shown(t));
-    side.append(el('div',{className:'count',textContent:`${name} ${ts.length}`}),...(ts.length?ts.map(card):[el('div',{className:'count',textContent:'All scheduled.'})]));
+    const group=el('details',{className:'unscheduled-group'});group.open=true;
+    const summary=el('summary',{},el('span',{textContent:name}),el('span',{className:'unscheduled-count',textContent:ts.length}));
+    group.append(summary,...(ts.length?ts.map(card):[el('div',{className:'count',textContent:'All scheduled.'})]));
+    side.append(group);
   }
 
   let grid;
   if(mode==='month'){
-    const cells=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'].map(d=>el('div',{className:'count',textContent:d}));
+    const cells=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'].map(d=>el('div',{className:'calendar-weekhead',textContent:d}));
     for(let i=0;i<start.getDay();i++)cells.push(el('div'));
     const len=new Date(start.getFullYear(),start.getMonth()+1,0).getDate();
     for(let d=1;d<=len;d++){const key=iso(new Date(start.getFullYear(),start.getMonth(),d,12));
@@ -483,11 +493,11 @@ function renderCal(){
   }else{
     const days=[...Array(n)].map((_,i)=>addDays(start,i));
     const cells=[el('div',{className:'hd'}),...days.map(d=>el('div',{className:'hd'+(iso(d)===today?' now':''),textContent:fmt(d,{weekday:'short',day:'numeric'})})),
-      el('div',{textContent:'All day',className:'ad'}),...days.map(d=>slot(iso(d),'','ad',open.filter(t=>t.due===iso(d)&&!t.time)))];
+      el('div',{textContent:'All day',className:'ad'}),...days.map(d=>slot(iso(d),'','ad'+(iso(d)===today?' today-col':''),open.filter(t=>t.due===iso(d)&&!t.time)))];
     for(let h=0;h<24;h++){
       const time=String(h).padStart(2,'0')+':00';
       cells.push(el('div',{textContent:new Date(2000,0,1,h).toLocaleTimeString([],{hour:'numeric'}),id:'h'+h}),
-        ...days.map(d=>{const key=iso(d),past=key<today||key===today&&h<now.getHours();return slot(key,time,past?'past':'',open.filter(t=>t.due===key&&t.time?.slice(0,2)===time.slice(0,2)))}));
+        ...days.map(d=>{const key=iso(d),past=key<today||key===today&&h<now.getHours(),todayCol=key===today?' today-col':'';return slot(key,time,(past?'past':'')+todayCol,open.filter(t=>t.due===key&&t.time?.slice(0,2)===time.slice(0,2)))}));
     }
     grid=el('div',{className:'times'},...cells);grid.style.setProperty('--n',n);
   }
