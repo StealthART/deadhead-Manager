@@ -71,7 +71,7 @@
 <section id="report" hidden><h2>Last 7 days <span id="total" class="count"></span></h2><div id="bars"></div></section>
 <div id="dock"><form id="add"><input id="title" placeholder="Add a task, e.g. Write proposal 45m" maxlength="200" aria-label="New task" autocomplete="off">
 <select id="addCol" aria-label="Column"><option value="today">Today</option><option value="week">This week</option><option value="backlog">Backlog</option></select><button class="p">Add</button></form>
-<button id="focusBtn" class="p">&#9654; Start focusing</button></div>
+<button id="focusBtn" class="p"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m8 5 11 7-11 7z"/></svg><span>Start focusing</span></button></div>
 </main>
 </div>
 <section id="loginPage" hidden aria-labelledby="loginTitle">
@@ -86,13 +86,13 @@
 </section>
 
 <div id="focus" hidden><div>
-<div class="row"><h2 style="margin-right:auto">Today</h2><label><input type="checkbox" id="pomo"> Pomodoro 25/5</label><button id="exit" title="Back to board" aria-label="Back to board">⤡</button></div>
+<div class="row"><h2 style="margin-right:auto">Today</h2><label><input type="checkbox" id="pomo"> Pomodoro 25/5</label><button id="exit" class="icon-button" title="Back to board" aria-label="Back to board"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 10V4H4v5m0-5 7 7M15 14v6h5v-5m0 5-7-7"/></svg></button></div>
 <div class="bar"><progress id="fbar" aria-label="Done today"></progress><span id="fcount"></span></div>
 <div id="now"><div id="fname"></div><div id="clock">00:00:00</div></div>
 <div id="phase" class="count"></div><div id="est" class="count"></div>
 <div class="row"><button id="play" class="p">Pause</button><button id="doneBtn">Mark done</button><button id="skip">Skip</button></div>
 <ul id="subs"></ul><div id="upn" class="count"></div><ul id="queue"></ul>
-<form id="fadd"><input id="fnew" placeholder="Add task, e.g. Reply to email 15m" aria-label="Add task for today" maxlength="200" autocomplete="off"><button>+ Add</button></form>
+<form id="fadd"><input id="fnew" placeholder="Add task, e.g. Reply to email 15m" aria-label="Add task for today" maxlength="200" autocomplete="off"><button>Add</button></form>
 </div></div>
 <script type="module" src="./app.js"></script>
 </body>
