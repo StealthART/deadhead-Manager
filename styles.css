@@ -70,14 +70,14 @@ h2{font:600 16px var(--d);margin:0}#heading{font-size:24px;margin-right:6px}
 #msg,#plan{color:var(--mute);font-size:12px;margin-top:6px}
 #board{display:flex;flex:1 1 0;gap:12px;margin-top:12px;align-items:stretch;min-height:0;overflow:auto;flex-wrap:nowrap}
 .col{flex:1 1 0;min-width:0;border:1px solid var(--line);border-radius:14px;padding:12px;display:flex;flex-direction:column;gap:8px;transition:background-color .15s ease,border-color .15s ease}
-.col.today{border:2px solid var(--go)}.col.over{background:var(--card)}
+.col.today{background:color-mix(in srgb,var(--go) 4%,var(--panel));border-color:color-mix(in srgb,var(--go) 30%,var(--line))}.col.over{background:var(--card)}
 .col.shut{flex:0 0 52px;padding:8px;align-items:center}.col.shut button{writing-mode:vertical-rl;padding:10px 4px}
-.ch{display:flex;align-items:center;gap:2px}.ch h2{margin-right:auto}
-.bar{display:flex;align-items:center;gap:6px;font-size:11px;color:var(--mute)}.bar progress{flex:1;height:7px;accent-color:var(--go)}
+.ch{position:sticky;top:0;z-index:2;display:flex;align-items:center;gap:4px;padding:3px 0;background:var(--panel)}.ch h2{margin-right:auto;font-size:15px}
+.bar{display:flex;align-items:center;gap:8px;font-size:11px;color:var(--mute)}.bar progress{flex:1;height:9px;accent-color:var(--go)}
 .count{color:var(--mute);font-size:13px}.add{align-self:flex-start;border-radius:99px}
 .task{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:11px;display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:8px 9px;align-items:start}
 .task input[type=checkbox]{width:17px;height:17px;margin:2px 0;accent-color:var(--ok)}
-.task .name{border:0;background:none;padding:0;text-align:left;overflow-wrap:anywhere}
+.task .name{border:0;background:none;padding:0;text-align:left;font-size:13px;font-weight:600;overflow-wrap:anywhere}
 .meta{grid-column:1/-1;font-size:12px;color:var(--mute)}.late{color:var(--hot)}.done .name{text-decoration:line-through;color:var(--mute)}
 .tag{border:1px solid var(--line);border-radius:99px;padding:0 7px;margin-left:6px}
 .editor{background:var(--card);border:1px solid var(--mute);border-radius:12px;padding:11px;display:flex;flex-direction:column;gap:8px}
@@ -121,12 +121,12 @@ button.em{padding:1px 4px;background:none;border-color:transparent}button.em.sel
 .task{grid-template-columns:auto minmax(0,1fr) auto}.right{display:flex;gap:6px;align-items:center}.when{font-size:12px;color:var(--mute)}
 .note,.tags,.subs,.foot{grid-column:1/-1}.note{font-size:12px;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .tags{display:flex;flex-wrap:wrap;gap:4px}.tags .tag{margin:0;font-size:11px}
-.foot{display:flex;justify-content:space-between;font-size:12px;color:var(--mute)}
+.foot{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:12px;color:var(--mute)}
 .subs{border:1px solid var(--line);border-radius:9px;padding:4px 8px;font-size:12px;display:flex;flex-direction:column;gap:5px}.subrow{display:flex;gap:6px;align-items:center}.subrow .end{margin-left:auto}
 .subs>input{font-size:12px;width:100%}
 .ring{width:14px;height:14px;border-radius:50%;background:conic-gradient(var(--ok) var(--p),var(--line) 0);mask:radial-gradient(transparent 4px,#000 5px);flex:none}
 .sect{border-top:1px solid var(--line);padding-top:10px;color:var(--mute);font-size:13px;margin-top:4px}
-.blitz{margin-top:auto;border-radius:99px;padding:10px}.col.today .bar progress{accent-color:var(--ok)}
+.blitz{display:flex;align-items:center;justify-content:center;gap:8px;margin-top:auto;border-radius:99px;padding:10px}#focusBtn{display:flex;align-items:center;justify-content:center;gap:8px}#focusBtn svg{width:18px;height:18px}.col.today .bar progress{accent-color:var(--ok)}
 .editor.comp{gap:10px;border-color:var(--line)}
 .comp .top input,.comp .time input,.comp .picker>input{background:none;border-color:transparent;padding:4px 2px}
 .comp .top input:focus,.comp .time input:focus,.comp .picker>input:focus{outline:none;border-bottom-color:var(--line);border-radius:0}
@@ -171,4 +171,20 @@ kbd{font:11px var(--b);background:var(--panel);border-radius:4px;padding:1px 5px
 .acts button{border:0;background:none;padding:2px 7px}
 @media(hover:none){.acts{position:static;opacity:1;pointer-events:auto;grid-column:1/-1;justify-content:flex-end}}
 .menu{grid-column:1/-1;display:flex;flex-direction:column;gap:4px;border:1px solid var(--line);border-radius:10px;padding:8px;background:var(--panel)}
-.task.live{border-color:var(--go)}
+.column-total{max-width:45%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:11px}
+.ch .ico{width:30px;height:30px;border-radius:9px}
+.col.today>.ch{background:color-mix(in srgb,var(--go) 4%,var(--panel))}
+#board .bar progress{border:0;border-radius:99px;overflow:hidden}
+.task .spent-est{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.timer-readout{flex:none;color:var(--go);font-variant-numeric:tabular-nums;white-space:nowrap}
+.task.live{border-color:var(--go);background:color-mix(in srgb,var(--go) 8%,var(--card))}
+.task.live .timer-readout{font-weight:600}
+.acts .ico{width:28px;height:28px;border-radius:8px;color:var(--mute)}
+.acts .ico:hover:not(:disabled){background:var(--card);color:var(--ink)}
+.subs .sub-action{width:26px;height:26px;padding:0;border:0;border-radius:7px;background:transparent}
+.subs .sub-action:hover{background:var(--card)}
+.editor.comp .sub-action{width:26px;height:26px;padding:0;border:0;border-radius:7px;background:transparent}
+.editor.comp .sub-action:hover{background:var(--card)}
+.button-icon{display:inline-grid;place-items:center}
+.button-icon svg{width:16px;height:16px}
+.col.shut .flat{writing-mode:vertical-rl}

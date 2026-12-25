@@ -102,9 +102,9 @@ function cardMenu(c,t){
 }
 function actions(c,t){
   const at=COLS.findIndex(x=>x[0]===where(t)),go=n=>act(()=>move(t.id,COLS[n][0]));
-  const b=(label,text,fn,off)=>btn(text,fn,{title:label,ariaLabel:label,disabled:!!off});
-  return el('div',{className:'acts'},b('Move left','←',()=>go(at-1),at<1),b('Move right','→',()=>go(at+1),at>2),
-    b('Launch','🚀',()=>launch(t.id),t.doneOn),b('Edit','✎',()=>edit(t.id)),b('More','⋮',()=>cardMenu(c,t)));
+  const b=(label,key,fn,off)=>{const button=icon(key,label,fn);button.disabled=!!off;return button};
+  return el('div',{className:'acts'},b('Move left','left',()=>go(at-1),at<1),b('Move right','right',()=>go(at+1),at>2),
+    b('Launch','play',()=>launch(t.id),t.doneOn),b('Edit','edit',()=>edit(t.id)),b('More','more',()=>cardMenu(c,t)));
 }
 function tick(){
   const tm=prefs().timer,t=tm&&items.get(tm.id);
@@ -184,10 +184,18 @@ const ICON={
   theme:'<circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.42 1.42m11.3 11.3 1.42 1.42M2 12h2m16 0h2M4.93 19.07l1.42-1.42m11.3-11.3 1.42-1.42"/>',
   edit:'<path d="m15 5 4 4M4 20l4-.8L19 8a2.1 2.1 0 0 0-3-3L5 16z"/>',
   plus:'<path d="M12 5v14M5 12h14"/>',
-  close:'<path d="m6 6 12 12M18 6 6 18"/>'
+  close:'<path d="m6 6 12 12M18 6 6 18"/>',
+  left:'<path d="m14 18-6-6 6-6"/>',
+  right:'<path d="m10 18 6-6-6-6"/>',
+  play:'<path d="m8 5 11 7-11 7z"/>',
+  more:'<circle cx="12" cy="5" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="12" cy="19" r="1"/>',
+  chevronDown:'<path d="m6 9 6 6 6-6"/>',
+  chevronUp:'<path d="m6 15 6-6 6 6"/>',
+  collapse:'<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16m5-11-3 3 3 3"/>'
 };
 const svgMarkup=k=>`<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON[k]}</svg>`;
 function icon(k,label,onclick){const b=btn('',onclick,{className:'ico',title:label,ariaLabel:label});b.innerHTML=svgMarkup(k);return b}
+function iconLabel(k,label,onclick,p={}){const b=btn('',onclick,p);b.append(el('span',{className:'button-icon',innerHTML:svgMarkup(k),'aria-hidden':'true'}),el('span',{textContent:label}));return b}
 for(const [id,key] of [['openSearch','search'],['openLists','list'],['openAccount','user'],['reportBtn','report'],['mode','theme'],['newList','plus'],['closeDrawer','close']])$(id).innerHTML=svgMarkup(key);
 
 let activeDrawer=null,lastDrawerTrigger=null;
@@ -294,11 +302,15 @@ function composer(id,col){
   const subIn=field('Enter subtask',{type:'text',maxLength:200});
   const addSub=()=>{const v=subIn.value.trim();if(v){subs.push({t:v,d:false});subIn.value='';drawSubs()}};
   subIn.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();addSub()}};
-  const subBody=el('div',{},subList,el('div',{className:'line'},subIn,btn('×',()=>{subIn.value='';subIn.focus()},{ariaLabel:'Clear subtask'})));
+  const clearSub=icon('close','Clear subtask',()=>{subIn.value='';subIn.focus()});clearSub.classList.add('sub-action');
+  const subBody=el('div',{},subList,el('div',{className:'line'},subIn,clearSub));
   const subBox=el('div',{className:'box'},subHead,subBody);
   function drawSubs(){
     subHead.textContent=`Subtasks: ${subs.filter(x=>x.d).length}/${subs.length} ${subBody.hidden?'▾':'▴'}`;
-    subList.replaceChildren(...subs.map((x,i)=>el('div',{className:'line'},el('input',{type:'checkbox',checked:x.d,ariaLabel:'Done: '+x.t,onchange:e=>{x.d=e.target.checked;drawSubs()}}),el('span',{textContent:x.t}),btn('×',()=>{subs.splice(i,1);drawSubs()},{className:'flat',ariaLabel:'Remove subtask'}))));
+    subList.replaceChildren(...subs.map((x,i)=>{
+      const remove=icon('close','Remove subtask',()=>{subs.splice(i,1);drawSubs()});remove.classList.add('sub-action');
+      return el('div',{className:'line'},el('input',{type:'checkbox',checked:x.d,ariaLabel:'Done: '+x.t,onchange:e=>{x.d=e.target.checked;drawSubs()}}),el('span',{textContent:x.t}),remove);
+    }));
   }
   drawSubs();
 
@@ -340,20 +352,21 @@ const when=t=>{if(!t.due)return'';const clock=t.time?new Date('2000-01-01T'+t.ti
   const d=new Date(t.due+'T12:00').toLocaleDateString([],t.due<=plus(6)&&t.due>iso()?{weekday:'short'}:{month:'short',day:'numeric'});return d+(clock?' '+clock:'')};
 function card(t){
   if(editor?.id===t.id)return editor.node;
-  const c=el('div',{className:'task'+(t.doneOn?' done':''),draggable:true});
+  const completed=!!t.doneOn,c=el('div',{className:'task'+(completed?' done':''),draggable:!completed});
   const box=el('input',{type:'checkbox',checked:!!t.doneOn,ariaLabel:'Done: '+t.title,onchange:e=>act(()=>complete(t.id,e.target.checked))});
   const hb=habitOf(t),turn=hb&&t.due&&slotsOn(hb,t.due)[t.count||0];
   const date=el('span',{className:'when'+(t.due&&t.due<iso()&&!hb?' late':''),textContent:when(t)+(turn?.l?' '+turn.l:'')+(hb?' ↻':'')});
   c.append(box,btn(t.title,()=>edit(t.id),{className:'name'}),el('span',{className:'right'},date,badge(listName(t.list),t.list)));
-  if(t.notes)c.append(el('div',{className:'note',textContent:'🗎 '+t.notes}));
+  if(t.notes)c.append(el('div',{className:'note',textContent:t.notes,title:t.notes}));
   if(t.tags?.length)c.append(el('div',{className:'tags'},...t.tags.map(g=>tagChip(g))));
   if(t.subs.length){
     const n=t.subs.filter(x=>x.d).length,open=openSubs.has(t.id),ring=el('i',{className:'ring'});ring.style.setProperty('--p',n/t.subs.length*100+'%');
     const flip=()=>{open?openSubs.delete(t.id):openSubs.add(t.id);render()};
     const setSubs=subs=>act(()=>put({id:t.id,...items.get(t.id)},{subs}));
-    const wrap=el('div',{className:'subs'},el('div',{className:'subrow'},ring,el('span',{textContent:`${n}/${t.subs.length} Subtasks`}),
-      btn('+',()=>{openSubs.add(t.id);render();document.querySelector(`[data-sub="${t.id}"]`)?.focus()},{className:'flat',ariaLabel:'Add subtask'}),
-      btn(open?'⌃':'⌄',flip,{className:'flat end',ariaLabel:(open?'Hide':'Show')+' subtasks'})));
+    const addSub=icon('plus','Add subtask',()=>{openSubs.add(t.id);render();document.querySelector(`[data-sub="${t.id}"]`)?.focus()});
+    const toggleSubs=icon(open?'chevronUp':'chevronDown',(open?'Hide':'Show')+' subtasks',flip);
+    addSub.classList.add('sub-action');toggleSubs.classList.add('sub-action','end');
+    const wrap=el('div',{className:'subs'},el('div',{className:'subrow'},ring,el('span',{textContent:`${n}/${t.subs.length} Subtasks`}),addSub,toggleSubs));
     if(open){
       const add=el('input',{placeholder:'Add subtask, then Enter',ariaLabel:'Add subtask',maxLength:200});add.dataset.sub=t.id;
       add.onkeydown=e=>{if(e.key==='Enter'&&add.value.trim()){setSubs([...t.subs,{t:add.value.trim(),d:false}]);document.querySelector(`[data-sub="${t.id}"]`)?.focus()}};
@@ -361,9 +374,12 @@ function card(t){
     }
     c.append(wrap);
   }
-  const tm=prefs().timer,mine=tm?.id===t.id;if(mine)c.classList.add('live');
-  const clock=el('span',{textContent:mine?clockText(liveSpent(t.id))+(tm.since?' Running':' Paused'):long(t.spent/60)});if(mine)clock.dataset.run=t.id;
-  c.append(el('div',{className:'foot'},el('span',{textContent:t.est?long(t.est):'+EST'}),clock),actions(c,t));
+  const tm=prefs().timer,mine=!completed&&tm?.id===t.id;
+  if(mine)c.classList.add('live');
+  const time=el('span',{className:'spent-est',textContent:`${long(t.spent/60)} spent / ${t.est?long(t.est):'No estimate'}`});
+  const clock=mine?el('span',{className:'timer-readout',textContent:clockText(liveSpent(t.id))+(tm.since?tm.phase==='break'?' Break':' Running':' Paused')}):null;
+  if(clock)clock.dataset.run=t.id;
+  c.append(el('div',{className:'foot'},time,...(clock?[clock]:[])),...(completed?[]:[actions(c,t)]));
   c.ondragstart=e=>{e.dataTransfer.setData('text',t.id);c.classList.add('dragging')};
   c.ondragend=()=>c.classList.remove('dragging');
   return c;
@@ -393,21 +409,32 @@ function renderBoard(){
     if(c==='done')ts=ts.filter(t=>t.doneOn>=plus(-6)).sort((a,b)=>b.doneOn.localeCompare(a.doneOn));
     const toggle=()=>{setPrefs({hidden:hidden.includes(c)?hidden.filter(x=>x!==c):[...hidden,c]});render()};
     const box=el('div',{className:'col '+c});droppable(box,id=>move(id,c));
-    if(hidden.includes(c)){box.classList.add('shut');box.append(btn(`${name} · ${ts.length}`,toggle,{className:'flat',title:'Expand'}));return box}
+    if(hidden.includes(c)){
+      box.classList.add('shut');
+      const expand=btn(`${name} · ${ts.length}`,toggle,{className:'flat',title:'Expand '+name,ariaLabel:'Expand '+name});
+      expand.setAttribute('aria-expanded','false');box.append(expand);return box;
+    }
     const total=every.reduce((a,t)=>a+t.est,0),month=every.filter(t=>t.doneOn?.startsWith(iso().slice(0,7))).length;
-    box.append(el('div',{className:'ch'},el('h2',{textContent:name}),el('span',{className:'count',textContent:c==='done'?`${month} ${month===1?'task':'tasks'} this month 🎉`:total?long(total):''}),btn('⤡',toggle,{className:'flat',ariaLabel:'Collapse '+name})));
+    const totalLabel=c==='done'&&month?`${dur(total*60)} est · ${month} mo`:`${dur(total*60)} est`;
+    const adding=adder?.col===c;
+    const addControl=c==='done'?null:icon(adding?'close':'plus',adding?'Cancel adding task':`Add task to ${name}`,()=>{
+      if(adder?.col===c){adder=null;render()}else openAdder(c);
+    });
+    const collapse=icon('collapse',`Collapse ${name}`,toggle);collapse.classList.add('collapse-button');collapse.setAttribute('aria-expanded','true');
+    box.append(el('div',{className:'ch'},el('h2',{textContent:name}),el('span',{className:'count column-total',textContent:totalLabel,title:`Estimated ${long(total)}${c==='done'?`; ${month} completed this month`:''}`}),
+      ...(addControl?[addControl]:[]),collapse));
     if(c==='done'){
       for(const d of new Set(ts.map(t=>t.doneOn))){const g=ts.filter(t=>t.doneOn===d);box.append(el('div',{className:'dayhead'},new Date(d+'T12:00').toLocaleDateString([],{weekday:'short',month:'short',day:'numeric'}),el('span',{textContent:g.length+(g.length===1?' task':' tasks')})),...g.map(doneCard))}
       if(!ts.length)box.append(el('p',{className:'count',textContent:'Finished tasks land here.'}));return box}
     const cols=c==='week'?['week','today']:[c],done=tasks('done').filter(t=>cols.includes(t.col)&&t.doneOn>=plus(c==='today'?0:-6)).length,n=done+cols.flatMap(tasks).length;
-    box.append(el('div',{className:'bar'},el('progress',{max:n||1,value:done}),`${done}/${n} DONE`));
+    if(n)box.append(el('div',{className:'bar'},el('progress',{max:n,value:done}),`${done}/${n} DONE`));
+    if(adding)box.append(adder.node);
     const recurring=c==='today'?[]:ts.filter(habitOf),later=ts.filter(t=>!recurring.includes(t)&&(c==='today'?t.time:t.due&&t.due>iso()));
     later.sort((a,b)=>(a.due+(a.time||'')).localeCompare(b.due+(b.time||'')));
     box.append(...ts.filter(t=>!recurring.includes(t)&&!later.includes(t)).map(card));
-    if(adder?.col===c)box.append(btn('✕ Cancel',()=>{adder=null;render()},{className:'add'}),adder.node);else box.append(btn('+ Add task',()=>openAdder(c),{className:'add'}));
     if(later.length)box.append(el('div',{className:'sect',textContent:`${later.length} scheduled ${later.length===1?'task':'tasks'}${c==='week'?' this week':c==='today'?' today':''}`}),...later.map(card));
     if(recurring.length)box.append(el('div',{className:'sect',textContent:'Recurring'}),...recurring.map(card));
-    if(c==='today')box.append(btn('🚀 Start focusing',()=>$('focusBtn').click(),{className:'blitz'}));
+    if(c==='today')box.append(iconLabel('play','Start focusing',()=>$('focusBtn').click(),{className:'blitz'}));
     return box;
   }));
 }
@@ -473,9 +500,7 @@ function renderCal(){
   if(mode!=='month')grid.scrollTop=old??Math.max(0,(now.getHours()-1)*44);
 }
 function doneCard(t){
-  if(editor?.id===t.id)return editor.node;
-  return el('div',{className:'fin'},el('input',{type:'checkbox',checked:true,ariaLabel:'Done: '+t.title,onchange:()=>act(()=>complete(t.id,false))}),
-    btn(t.title,()=>edit(t.id),{className:'name'}),el('span',{className:'count',textContent:long(t.spent/60)}),badge(listName(t.list),t.list));
+  return card(t);
 }
 
 function render(){
