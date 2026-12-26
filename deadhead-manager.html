@@ -40,7 +40,7 @@
 <section id="listsPanel" class="drawer-panel" hidden>
 <div class="row drawer-section-title"><h2>Lists</h2><button type="button" class="icon-button" id="newList" aria-label="New list" data-tooltip="New list"></button></div>
 <div id="lists"></div>
-<form id="listForm" class="row" hidden><input id="listName" placeholder="Enter list name" required maxlength="40" aria-label="List name" style="width:100%"><div id="listColors" class="swatches"></div><button class="p">Save</button><button type="button" id="listCancel">Cancel</button><button type="button" id="listDelete" class="late" hidden>Delete list</button></form>
+<form id="listForm" class="sidebar-editor" hidden><input id="listName" placeholder="Enter list name" required maxlength="40" aria-label="List name" style="width:100%"><label class="list-project-field" for="listProject">Project<select id="listProject" aria-label="Project"></select></label><div id="listColors" class="swatches"></div><div class="sidebar-editor-actions"><button class="p">Save</button><button type="button" id="listCancel">Cancel</button><button type="button" id="listDelete" class="late" hidden>Delete list</button></div></form>
 </section>
 <section id="accountPanel" class="drawer-panel" hidden>
 <section id="account" aria-labelledby="accountHeading">
