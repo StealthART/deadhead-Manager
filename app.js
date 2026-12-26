@@ -511,6 +511,25 @@ function slotAdder(due,time){
   f.onkeydown=e=>{if(e.key==='Escape'){adder=null;render()}};
   adder={col:'cal',key,node:f};render();i.focus();
 }
+const CAL_HEADER_HEIGHT=50,CAL_ALL_DAY_HEIGHT=30,CAL_HOUR_HEIGHT=64;
+let calendarMinute='';
+function updateCalendarClock(force=false){
+  const grid=$('cal').querySelector('.times'),now=new Date(),minute=iso(now)+' '+now.getHours()+':'+now.getMinutes();
+  if(!grid||!force&&minute===calendarMinute)return;
+  calendarMinute=minute;
+  for(const cell of grid.querySelectorAll('.cal-slot[data-time]:not([data-time=""])')){
+    const day=cell.dataset.due,hour=Number(cell.dataset.time.slice(0,2));
+    cell.classList.toggle('today-col',day===iso(now));
+    cell.classList.toggle('past',day<iso(now)||day===iso(now)&&hour<now.getHours());
+  }
+  const line=grid.querySelector('.current-time-line');
+  if(!line)return;
+  const time=String(now.getHours()).padStart(2,'0')+':00';
+  const cell=grid.querySelector(`.cal-slot[data-due="${iso(now)}"][data-time="${time}"]`);
+  if(!cell){line.remove();return}
+  cell.append(line);
+  line.style.top=`${now.getMinutes()/60*CAL_HOUR_HEIGHT}px`;
+}
 function renderCal(){
   const mode=prefs().cal||'week',now=new Date(),today=iso(now);
   let start=new Date(now.getFullYear(),now.getMonth(),now.getDate(),12),n=1;
@@ -520,16 +539,17 @@ function renderCal(){
   const open=['backlog','week','today'].flatMap(tasks).filter(shown).filter(t=>!habitOf(t)||habitOf(t).show),last=addDays(start,n-1);
   const fmt=(d,o)=>d.toLocaleDateString([],o);
   const label=mode==='month'?fmt(start,{month:'long',year:'numeric'}):mode==='day'?fmt(start,{weekday:'long',month:'short',day:'numeric',year:'numeric'}):`${fmt(start,{month:'short',day:'numeric'})} – ${fmt(last,{month:'short',day:'numeric',year:'numeric'})}`;
+  const subtitle={day:'Daily schedule',week:'Weekly schedule',month:'Monthly schedule'}[mode];
   const chip=t=>{const b=btn(t.title,()=>{setPrefs({view:'board',hidden:[]});edit(t.id)},{draggable:true,title:t.title});b.ondragstart=e=>e.dataTransfer.setData('text',t.id);return b};
   const slot=(due,time,cls,list,row=null,colIndex=null)=>{
-    const c=el('div',{className:cls+(row===null?'':' cal-slot')},...list.map(t=>{const b=chip(t);if(time){const minutes=Number(t.est)||30;const height=Math.max(22,Math.min(88,minutes/60*44));b.classList.add('cal-event');b.style.height=height+'px';b.title=`${t.title}${t.est?' · '+t.est+'m estimate':''}`}return b}));
+    const c=el('div',{className:cls+(row===null?'':' cal-slot')},...list.map(t=>{const b=chip(t);if(time){const minutes=Number(t.est)||30;const height=Math.max(22,minutes/60*CAL_HOUR_HEIGHT);b.classList.add('cal-event');b.style.height=height+'px';b.title=`${t.title}${t.est?' · '+t.est+'m estimate':''}`}return b}));
     if(row!==null){
       c.dataset.slotRow=row;c.dataset.slotCol=colIndex;c.dataset.due=due;c.dataset.time=time;
       const date=new Date(due+'T12:00').toLocaleDateString([],{weekday:'long',month:'long',day:'numeric'});
       const add=btn('Add',()=>slotAdder(due,time),{className:'slot-add',ariaLabel:`Add task on ${date}${time?' at '+time:' all day'}`});
       add.tabIndex=-1;c.prepend(add)
     }
-    if(adder?.col==='cal'&&adder.key===due+time)c.append(adder.node);
+    if(adder?.col==='cal'&&adder.key===due+time){c.classList.add('editing-slot');c.append(adder.node)}
     c.onclick=e=>{if(e.target===c)slotAdder(due,time)};droppable(c,id=>setSlot(id,due,time));return c};
 
   const side=el('div',{className:'side'},el('h2',{textContent:'Unscheduled'}),el('div',{className:'count',textContent:'Drag tasks into the calendar, or click a slot to create one.'}));
@@ -552,14 +572,19 @@ function renderCal(){
     grid=el('div',{className:'grid'},...cells);
   }else{
     const days=[...Array(n)].map((_,i)=>addDays(start,i));
-    const cells=[el('div',{className:'hd'}),...days.map(d=>el('div',{className:'hd'+(iso(d)===today?' now':''),textContent:fmt(d,{weekday:'short',day:'numeric'})})),
+    const cells=[el('div',{className:'hd','aria-hidden':'true'}),...days.map(d=>el('div',{className:'hd'+(iso(d)===today?' now':''),title:fmt(d,{weekday:'long',month:'long',day:'numeric'}),ariaLabel:fmt(d,{weekday:'long',month:'long',day:'numeric'})},
+      el('span',{className:'day-label',textContent:fmt(d,{weekday:'short'}).toLocaleUpperCase()}),el('span',{className:'day-number',textContent:String(d.getDate())}))),
       el('div',{textContent:'All day',className:'ad'}),...days.map((d,i)=>slot(iso(d),'','ad'+(iso(d)===today?' today-col':''),open.filter(t=>t.due===iso(d)&&!t.time),0,i))];
     for(let h=0;h<24;h++){
       const time=String(h).padStart(2,'0')+':00';
-      cells.push(el('div',{textContent:new Date(2000,0,1,h).toLocaleTimeString([],{hour:'numeric'}),id:'h'+h}),
+      cells.push(el('div',{textContent:new Date(2000,0,1,h).toLocaleTimeString([],{hour:'numeric'}),id:'h'+h,className:'time-label'}),
         ...days.map((d,i)=>{const key=iso(d),past=key<today||key===today&&h<now.getHours(),todayCol=key===today?' today-col':'';return slot(key,time,(past?'past':'')+todayCol,open.filter(t=>t.due===key&&t.time?.slice(0,2)===time.slice(0,2)),h+1,i)}));
     }
-    grid=el('div',{className:'times',role:'group',ariaLabel:'Calendar schedule'},...cells);grid.style.setProperty('--n',n);
+    grid=el('div',{className:'times',role:'group',ariaLabel:'Calendar schedule'},...cells);
+    grid.style.setProperty('--n',n);grid.style.setProperty('--hd-h',CAL_HEADER_HEIGHT+'px');
+    grid.style.setProperty('--ad-h',CAL_ALL_DAY_HEIGHT+'px');grid.style.setProperty('--hour-height',CAL_HOUR_HEIGHT+'px');
+    const todayColumn=days.findIndex(d=>iso(d)===today);
+    if(todayColumn>=0)grid.querySelector(`.cal-slot[data-due="${today}"][data-time="${String(now.getHours()).padStart(2,'0')}:00"]`)?.append(el('span',{className:'current-time-line',ariaHidden:'true'}));
     const focusDay=Math.max(0,days.findIndex(d=>iso(d)===today)),focusRow=now.getHours()+1;
     const activeSlot=grid.querySelector(`[data-slot-row="${focusRow}"][data-slot-col="${focusDay}"] .slot-add`)||grid.querySelector('.slot-add');
     if(activeSlot)activeSlot.tabIndex=0;
@@ -573,12 +598,20 @@ function renderCal(){
     };
   }
   const old=$('cal').querySelector('.times')?.scrollTop,oldSide=$('cal').querySelector('.side')?.scrollTop;
-  const sched=el('div',{className:'sched'},el('div',{className:'row'},el('h2',{textContent:label,style:'margin-right:auto'}),
-    btn('‹',()=>{month--;render()},{ariaLabel:'Previous'}),btn('Today',()=>{month=0;render()},{disabled:month===0}),btn('›',()=>{month++;render()},{ariaLabel:'Next'}),
-    ...[['day','Day'],['week','Week'],['month','Month']].map(([v,name])=>btn(name,()=>{month=0;adder=null;setPrefs({cal:v});render()},{className:'flat'+(v===mode?' on':'')}))),grid);
+  const heading=el('div',{className:'schedule-heading'},el('span',{className:'schedule-icon',innerHTML:svgMarkup('cal'),ariaHidden:'true'}),
+    el('div',{className:'schedule-title'},el('h2',{textContent:label}),el('p',{textContent:subtitle})));
+  const modes=el('div',{className:'calendar-segment',role:'group',ariaLabel:'Calendar view'});
+  for(const [v,name] of [['day','Day'],['week','Week'],['month','Month']]){
+    const button=btn(name,()=>{month=0;adder=null;setPrefs({cal:v});render()},{className:v===mode?'on':''});
+    button.setAttribute('aria-pressed',String(v===mode));modes.append(button);
+  }
+  const controls=el('div',{className:'schedule-controls'},btn('‹',()=>{month--;render()},{className:'calendar-arrow',ariaLabel:'Previous '+(mode==='month'?'month':mode==='day'?'day':'week')}),
+    btn('Today',()=>{month=0;render()},{className:'calendar-today flat',disabled:month===0}),btn('›',()=>{month++;render()},{className:'calendar-arrow',ariaLabel:'Next '+(mode==='month'?'month':mode==='day'?'day':'week')}),modes);
+  const sched=el('div',{className:'sched'},el('div',{className:'schedule-toolbar'},heading,controls),grid);
   $('cal').replaceChildren(el('div',{className:'calwrap'},side,sched));
   if(oldSide!=null)side.scrollTop=oldSide;
-  if(mode!=='month')grid.scrollTop=old??Math.max(0,(now.getHours()-1)*44);
+  if(mode!=='month')grid.scrollTop=old??Math.max(0,now.getHours()-2)*CAL_HOUR_HEIGHT;
+  updateCalendarClock(true);
 }
 function doneCard(t){
   return card(t);
@@ -725,7 +758,7 @@ function queueFor(userCollection){
 }
 window.claude?.hot?.snapshot(()=>({title:$('title').value}));
 window.claude?.hot?.ready?.(d=>{if(d?.title)$('title').value=d.title});
-render();setInterval(()=>{tick();remindCheck()},500);
+render();setInterval(()=>{tick();remindCheck();updateCalendarClock()},500);
 $('openLogin').onclick=()=>{
   closeDrawer();offlineMode=false;$('app').hidden=true;$('loginPage').hidden=false;$('loginError').hidden=true;
 };
