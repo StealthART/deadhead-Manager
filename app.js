@@ -259,7 +259,7 @@ $('openAccount').onclick=()=>openDrawer('account',$('openAccount'));
 $('openLists').onclick=()=>{
   if(!prefs().sidebarExpanded){setPrefs({sidebarExpanded:true});render()}
   $('sidebarLists').scrollIntoView({block:'nearest'});
-  document.querySelector('[data-focus-key="sidebar-new-list"]')?.focus();
+  document.querySelector('[data-focus-key="sidebar-lists-title"]')?.focus();
 };
 $('closeDrawer').onclick=closeDrawer;$('drawerBackdrop').onclick=closeDrawer;
 document.addEventListener('keydown',e=>{
@@ -668,7 +668,8 @@ function render(){
     if(edit)edit.classList.add('list-edit');
     return el('div',{className:'lrow'},b,...(edit?[edit]:[]))}));
   renderSidebarLists(listEntries,cur,taskCount,selectList);
-  $('heading').textContent=cur==='all'?'All lists':listName(cur);
+  const groupedProject=projects().find(project=>project.id===listData(cur).projectId);
+  $('heading').textContent=cur==='all'?'All lists':groupedProject?.name||listName(cur);
   const g=$('tagFilter').value,all_=[...new Set(all('task').flatMap(t=>t.tags||[]))];
   $('tagFilter').replaceChildren(el('option',{value:'',textContent:'All tags'}),...all_.map(x=>el('option',{value:x,textContent:x})));$('tagFilter').value=all_.includes(g)?g:'';
   $('tagFilter').hidden=!all_.length;
@@ -720,11 +721,13 @@ $('search').oninput=()=>render();$('tagFilter').onchange=()=>render();
 $('undo').onclick=()=>replay(undos,redos,1);$('redo').onclick=()=>replay(redos,undos,2);
 $('mode').onclick=()=>{setPrefs({mode:prefs().mode==='light'?'dark':'light'});render()};
 document.querySelectorAll('#views button').forEach(b=>b.onclick=()=>{month=0;setPrefs({view:b.dataset.v});editor=adder=null;render()});
-let listColor=NONE,listEditing=null,armed=false,projectEditing=null,projectDeleteArmed=false,movingListId=null;
+let listColor=NONE,listEditing=null,armed=false,projectEditing=null,projectDeleteArmed=false;
 function listEditor(id){
   projectEditing=null;document.querySelector('.sidebar-project-editor')?.remove();
   listEditing=id;armed=false;const data=id?listData(id):{};listColor=data.color||NONE;
   $('listName').value=id?listName(id):'';$('listColors').replaceChildren(swatches(LIST_COLORS,listColor,c=>listColor=c));
+  $('listProject').replaceChildren(el('option',{value:'',textContent:'Ungrouped'}),...projects().map(project=>el('option',{value:project.id,textContent:project.name})));
+  $('listProject').value=data.projectId||'';
   $('listDelete').hidden=!id||id==='main';$('listDelete').textContent='Delete list';$('listForm').hidden=false;$('listName').focus();
 }
 const closeList=()=>{
@@ -734,17 +737,38 @@ const closeList=()=>{
 };
 $('newList').onclick=()=>{if(!$('listForm').hidden&&!listEditing)return closeList();listEditor(null)};
 $('listCancel').onclick=closeList;
-$('listForm').onsubmit=e=>{e.preventDefault();if(!ready)return;const name=$('listName').value.trim();if(!name)return;const id=listEditing;closeList();
-  if(id==='main'){setPrefs({main:{...listData('main'),name,color:listColor}});render();return}
-  const key=id||'l'+uid();if(!id)setPrefs({list:key});act(()=>save(key,{...(id?listData(id):{}),k:'list',name,color:listColor}))};
-$('listDelete').onclick=()=>{const id=listEditing;if(!armed){armed=true;$('listDelete').textContent='Delete it and its tasks?';return}
+$('listForm').onsubmit=e=>{
+  e.preventDefault();if(!ready)return;
+  const name=$('listName').value.trim();if(!name)return;
+  const id=listEditing,projectId=$('listProject').value;
+  closeList();
+  if(id==='main'){
+    const main={...listData(id),name,color:listColor};
+    if(projectId)main.projectId=projectId;else delete main.projectId;
+    actWithPrefs(()=>setPrefs({main}),true);return;
+  }
+  const key=id||'l'+uid(),next={...(id?listData(id):{}),k:'list',name,color:listColor};
+  if(projectId)next.projectId=projectId;else delete next.projectId;
+  actWithPrefs(()=>{if(!id)setPrefs({list:key});save(key,next)},true);
+};
+$('listDelete').onclick=()=>{
+  const id=listEditing;if(!id||id==='main')return;
+  if(!armed){armed=true;$('listDelete').textContent='Move tasks to My tasks?';return}
   if(all('task').some(t=>t.list===id&&t.id===prefs().timer?.id))flush(true);
-  closeList();editor=adder=null;setPrefs({list:'main'});act(()=>{all('task').filter(t=>t.list===id).forEach(t=>remove(t.id));remove(id)})};
+  const switchToMain=prefs().list===id;
+  listEditing=null;armed=false;$('listForm').hidden=true;editor=adder=null;
+  actWithPrefs(()=>{
+    all('task').filter(t=>t.list===id).forEach(t=>put(t,{list:'main'}));
+    remove(id);
+    if(switchToMain)setPrefs({list:'main'});
+  },true);
+  document.querySelector('[data-focus-key="sidebar-new-list"]')?.focus();
+};
 
 function projectEditor(id){
   closeList();
   if(!prefs().sidebarExpanded)setPrefs({sidebarExpanded:true});
-  projectEditing={id,color:id?projectData(id).color||NONE:NONE,name:id?projectData(id).name:''};projectDeleteArmed=false;movingListId=null;
+  projectEditing={id,color:id?projectData(id).color||NONE:NONE,name:id?projectData(id).name:''};projectDeleteArmed=false;
   render();$('projectName')?.focus();
 }
 function renderProjectEditor(){
@@ -781,9 +805,9 @@ function renderProjectEditor(){
   };
   return form;
 }
-function sidebarListRow(id,name,count,selected,projectId,selectList){
+function sidebarListRow(id,name,count,selected,selectList){
   const row=el('div',{className:'sidebar-list-row'+(id==='all'?' virtual-list':'')});
-  const select=btn('',()=>{movingListId=null;selectList(id)},{className:'sidebar-list'+(selected?' on':'')});
+  const select=btn('',()=>selectList(id),{className:'sidebar-list'+(selected?' on':'')});
   select.setAttribute('aria-pressed',String(selected));select.dataset.focusKey=`list-select-${id}`;
   select.append(badge(name,id),el('span',{className:'sidebar-list-name',textContent:name}),el('small',{textContent:count}));
   row.append(select);
@@ -792,25 +816,7 @@ function sidebarListRow(id,name,count,selected,projectId,selectList){
   select.ondragstart=e=>{e.dataTransfer.setData('application/x-deadhead-list',id);e.dataTransfer.setData('text/plain',id);e.dataTransfer.effectAllowed='move';row.classList.add('dragging-list')};
   select.ondragend=()=>row.classList.remove('dragging-list');
   const edit=icon('edit',`Edit ${name}`,()=>listEditor(id));edit.classList.add('sidebar-row-action');edit.dataset.focusKey=`list-edit-${id}`;
-  const isMoving=movingListId===id;
-  const move=icon('move',`Move ${name} to a project`,()=>{movingListId=movingListId===id?null:id;render()});
-  move.setAttribute('aria-expanded',String(isMoving));
-  move.classList.add('sidebar-row-action');move.dataset.focusKey=`list-move-${id}`;
-  row.append(edit,move);
-  if(isMoving){
-    const target=el('select',{id:`move-list-${id}`,className:'sidebar-move-select',ariaLabel:`Move ${name} to project`});
-    move.setAttribute('aria-controls',target.id);
-    target.dataset.focusKey=`list-project-select-${id}`;
-    target.append(el('option',{value:'',textContent:'Ungrouped'}),...projects().map(p=>el('option',{value:p.id,textContent:p.name})));
-    target.value=projectId||'';
-    target.onchange=()=>{
-      const next=target.value;movingListId=null;
-      actWithPrefs(()=>setListProject(id,next),id==='main');
-      document.querySelector(`[data-focus-key="list-move-${id}"]`)?.focus();
-    };
-    target.onkeydown=e=>{if(e.key==='Escape'){movingListId=null;render();document.querySelector(`[data-focus-key="list-move-${id}"]`)?.focus()}};
-    row.append(target);
-  }
+  row.append(edit);
   return row;
 }
 function acceptListDrop(target,projectId){
@@ -820,7 +826,7 @@ function acceptListDrop(target,projectId){
   target.ondragleave=e=>{if(!target.contains(e.relatedTarget))target.classList.remove('drop-target')};
   target.ondrop=e=>{
     const id=e.dataTransfer.getData('application/x-deadhead-list');if(!id)return;
-    e.preventDefault();target.classList.remove('drop-target');movingListId=null;
+    e.preventDefault();target.classList.remove('drop-target');
     if((listData(id).projectId||'')!==projectId)actWithPrefs(()=>setListProject(id,projectId),id==='main');
   };
 }
@@ -831,10 +837,12 @@ function renderSidebarLists(listEntries,cur,taskCount,selectList){
   const availableProjects=projects(),known=new Set(availableProjects.map(p=>p.id));
   const listIds=listEntries.filter(([id])=>id!=='all');
   const ungrouped=listIds.filter(([id])=>!known.has(listData(id).projectId));
-  const header=el('div',{className:'sidebar-list-heading'},el('span',{textContent:'Lists'}),
+  const title=el('span',{className:'sidebar-list-title',textContent:'Lists',tabIndex:-1});
+  title.dataset.focusKey='sidebar-lists-title';
+  const header=el('div',{className:'sidebar-list-heading'},title,
     icon('plus','New list',()=>listEditor(null)),icon('folder','New project',()=>projectEditor(null)));
   header.querySelectorAll('button').forEach((b,i)=>{b.classList.add('sidebar-heading-action');b.dataset.focusKey=i?'sidebar-new-project':'sidebar-new-list'});
-  root.append(header,sidebarListRow('all','All lists',taskCount('all'),cur==='all','',selectList));
+  root.append(header,sidebarListRow('all','All lists',taskCount('all'),cur==='all',selectList));
   const projectCount=id=>listIds.filter(([listId])=>listData(listId).projectId===id).reduce((n,[listId])=>n+taskCount(listId),0);
   for(const project of availableProjects){
     const collapsed=(prefs().collapsedProjects||[]).includes(project.id);
@@ -852,12 +860,12 @@ function renderSidebarLists(listEntries,cur,taskCount,selectList){
     const heading=el('div',{className:'sidebar-project-heading'},toggle,edit);
     acceptListDrop(heading,project.id);section.append(heading);
     if(!collapsed)for(const [id,name] of listIds.filter(([listId])=>listData(listId).projectId===project.id))
-      section.append(sidebarListRow(id,name,taskCount(id),cur===id,project.id,selectList));
+      section.append(sidebarListRow(id,name,taskCount(id),cur===id,selectList));
     root.append(section);
   }
   const ungroupedGroup=el('div',{className:'sidebar-unassigned'});
   if(availableProjects.length)ungroupedGroup.append(el('div',{className:'sidebar-unassigned-label',textContent:'Ungrouped'}));
-  for(const [id,name] of ungrouped)ungroupedGroup.append(sidebarListRow(id,name,taskCount(id),cur===id,'',selectList));
+  for(const [id,name] of ungrouped)ungroupedGroup.append(sidebarListRow(id,name,taskCount(id),cur===id,selectList));
   acceptListDrop(ungroupedGroup,'');root.append(ungroupedGroup);
   const projectForm=renderProjectEditor();if(projectForm)root.append(projectForm);
   root.append(form);
