@@ -151,7 +151,7 @@ function tick(){
 }
 
 const COLS=[['backlog','Backlog'],['week','This Week'],['today','Today'],['done','Done']];
-let editor=null,adder=null,month=0,lastView=null,previousTaskStates=null,calendarRailCollapsed=false;const taskMotion=new Map(),undos=[],redos=[];
+let editor=null,adder=null,month=0,lastView=null,previousTaskStates=null,calendarRailCollapsed=false,reportTab='overview';const taskMotion=new Map(),undos=[],redos=[];
 function act(fn){
   return actWithPrefs(fn,false);
 }
@@ -664,6 +664,20 @@ function doneCard(t){
   return card(t);
 }
 
+function updateReportTabs(){
+  for(const button of document.querySelectorAll('[data-report-tab]')){
+    const active=button.dataset.reportTab===reportTab;
+    button.classList.toggle('on',active);
+    button.setAttribute('aria-selected',String(active));
+  }
+  for(const [tab,id] of [['overview','reportOverview'],['sessions','reportSessions'],['habits','reportHabits']]){
+    $(id).hidden=tab!==reportTab;
+  }
+}
+document.querySelectorAll('[data-report-tab]').forEach(button=>button.addEventListener('click',()=>{
+  reportTab=button.dataset.reportTab;
+  updateReportTabs();
+}));
 function render(){
   const focused=document.activeElement,focusKey=focused?.dataset.focusKey,cur=curList(),view=prefs().view||'board';
   const taskStates=new Map(all('task').map(t=>[t.id,!!t.doneOn]));
@@ -714,7 +728,8 @@ function render(){
   const days=range===90?rawDays.reduce((groups,d,i)=>{const n=Math.floor(i/7);(groups[n]||= {d:d.d,secs:0,done:0}).secs+=d.secs;groups[n].done+=d.done;return groups},[]):rawDays;
   const max=Math.max(1,...days.map(d=>d.secs));
   $('reportHeading').textContent=range===7?'Last 7 days':`Last ${range} days`;
-  $('total').textContent=`${dur(rawDays.reduce((a,d)=>a+d.secs,0))} focused · ${rawDays.reduce((a,d)=>a+d.done,0)} tasks completed`;
+  const totalFocusSeconds=rawDays.reduce((a,d)=>a+d.secs,0),totalCompleted=rawDays.reduce((a,d)=>a+d.done,0);
+  $('total').textContent=`${dur(totalFocusSeconds)} focused · ${totalCompleted} tasks completed`;
   $('bars').style.gridTemplateColumns=`repeat(${days.length}, minmax(0,1fr))`;
   $('bars').replaceChildren(...days.map(d=>{const bar=el('i');bar.style.height=d.secs?Math.max(2,d.secs/max*62)+'%':'0%';const date=new Date(d.d+'T12:00');const label=range===7?date.toLocaleDateString([],{weekday:'short'}):date.toLocaleDateString([],{month:'numeric',day:'numeric'});return el('div',{},dur(d.secs),bar,label,el('span',{textContent:d.done+' done'}))}));
   const from=plus(-(range-1)),sessions=all('session').filter(x=>x.date>=from&&x.date<=iso()).sort((x,y)=>y.startedAt-x.startedAt);
@@ -741,6 +756,15 @@ function render(){
       el('div',{className:'habit-rate'},el('div',{className:'habit-rate-track'},el('i',{style:{width:Math.min(100,rate)+'%'}})),el('span',{textContent:rate+'%'})));
   }).sort((x,y)=>x.textContent.localeCompare(y.textContent));
   $('habitReportSummary').textContent=habitRows.length?completedHabits.length+' completed habit occurrences recorded':'No completed habits recorded yet.';
+  $('reportMetrics').replaceChildren(
+    ...[
+      ['Focus time',dur(totalFocusSeconds),'Across the selected period'],
+      ['Tasks completed',String(totalCompleted),'Daily completion total'],
+      ['Focus sessions',String(work.length),dur(workSeconds)+' focused'],
+      ['Habit completions',String(completedHabits.filter(t=>t.doneOn>=from&&t.doneOn<=iso()).length),'In the selected period']
+    ].map(([label,value,note])=>el('article',{className:'report-metric'},el('span',{textContent:label}),el('strong',{textContent:value}),el('small',{textContent:note})))
+  );
+  updateReportTabs();
   $('habitReportList').replaceChildren(...(habitRows.length?habitRows:[el('p',{className:'empty-sessions',textContent:'Complete a recurring task to start building habit analytics.'})]));
   renderFocus();taskMotion.clear();
   if((editor?.node.contains(focused)||adder?.node.contains(focused))&&focused.isConnected)focused.focus();
@@ -763,6 +787,7 @@ function renderRoutines(){
   const total=active.length+completed.length,done=completed.length;
   $('routineDate').textContent=new Date(date+'T12:00').toLocaleDateString([],{weekday:'long',month:'long',day:'numeric'});
   $('routineSummary').textContent=total?done+' of '+total+' due today completed · '+Math.round(done/total*100)+'%':'No routines scheduled for today.';
+  $('routineProgressBar').style.width=(total?Math.round(done/total*100):0)+'%';
   $('routineWeekSummary').textContent=weekly.scheduled?weekly.completed+' of '+weekly.scheduled+' scheduled occurrences completed · '+weekly.missed+' missed':'No routine occurrences scheduled this week yet.';
   const weekRows=weekly.groups.map(group=>{
     const streak=streakFor(groups.get(group.key)?.dates||[]);
