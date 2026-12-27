@@ -151,7 +151,7 @@ function tick(){
 }
 
 const COLS=[['backlog','Backlog'],['week','This Week'],['today','Today'],['done','Done']];
-let editor=null,adder=null,month=0,lastView=null,previousTaskStates=null;const taskMotion=new Map(),undos=[],redos=[];
+let editor=null,adder=null,month=0,lastView=null,previousTaskStates=null,calendarRailCollapsed=false;const taskMotion=new Map(),undos=[],redos=[];
 function act(fn){
   return actWithPrefs(fn,false);
 }
@@ -583,7 +583,7 @@ function renderCal(){
   const fmt=(d,o)=>d.toLocaleDateString([],o);
   const label=mode==='month'?fmt(start,{month:'long',year:'numeric'}):mode==='day'?fmt(start,{weekday:'long',month:'short',day:'numeric',year:'numeric'}):`${fmt(start,{month:'short',day:'numeric'})} – ${fmt(last,{month:'short',day:'numeric',year:'numeric'})}`;
   const subtitle={day:'Daily schedule',week:'Weekly schedule',month:'Monthly schedule'}[mode];
-  const chip=t=>{const b=btn(t.title,()=>{setPrefs({view:'board',hidden:[]});edit(t.id)},{draggable:true,title:t.title});b.ondragstart=e=>e.dataTransfer.setData('text',t.id);return b};
+  const chip=t=>{const b=btn(t.title,()=>{setPrefs({view:'board',hidden:[]});edit(t.id)},{draggable:true,title:t.title});b.ondragstart=e=>{e.dataTransfer.effectAllowed='move';e.dataTransfer.setData('text',t.id)};if(t.time){b.replaceChildren(el('span',{className:'cal-event-time',textContent:t.time}),el('span',{className:'cal-event-title',textContent:t.title}));if(t.est)b.append(el('span',{className:'cal-event-est',textContent:t.est+'m'}))}return b};
   const slot=(due,time,cls,list,row=null,colIndex=null)=>{
     const c=el('div',{className:cls+(row===null?'':' cal-slot')},...list.map(t=>{const b=chip(t);if(time){const minutes=Number(t.est)||30;const height=Math.max(22,minutes/60*CAL_HOUR_HEIGHT),minute=Number(time.slice(3,5))||0;b.classList.add('cal-event');b.style.top=(2+minute/60*CAL_HOUR_HEIGHT)+'px';b.style.height=height+'px';b.title=`${t.title} · ${time}${t.est?' · '+t.est+'m estimate':''}`}return b}));
     if(row!==null){
@@ -595,7 +595,11 @@ function renderCal(){
     if(adder?.col==='cal'&&adder.key===due+time){c.classList.add('editing-slot');c.append(adder.node)}
     c.onclick=e=>{if(e.target===c)slotAdder(due,time)};droppable(c,id=>setSlot(id,due,time));return c};
 
-  const side=el('div',{className:'side'},el('h2',{textContent:'Unscheduled'}),el('div',{className:'count',textContent:'Drag tasks into the calendar, or click a slot to create one.'}));
+  const side=el('aside',{className:'side'+(calendarRailCollapsed?' rail-collapsed':'')});
+  const sideHeading=el('div',{className:'side-heading'},
+    el('div',{className:'side-heading-copy'},el('h2',{textContent:'Unscheduled'}),el('p',{textContent:'Drag tasks into a time slot'})),
+    btn(calendarRailCollapsed?'›':'‹',()=>{calendarRailCollapsed=!calendarRailCollapsed;renderCal()},{className:'rail-toggle',ariaLabel:calendarRailCollapsed?'Expand unscheduled tasks':'Collapse unscheduled tasks',title:calendarRailCollapsed?'Expand task rail':'Collapse task rail'}));
+  side.append(sideHeading,el('div',{className:'side-summary',textContent:'Tasks without a scheduled date'}));
   droppable(side,id=>setSlot(id,'',''));
   for(const [c,name] of [['today','Today'],['week','This week'],['backlog','Backlog']]){
     const ts=tasks(c).filter(t=>!t.due&&shown(t));
