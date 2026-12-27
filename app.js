@@ -691,10 +691,14 @@ function render(){
   if(ready&&!all('task').length&&view==='board')$('board').querySelector('.today')?.append(btn('Add example tasks',()=>act(()=>[['Plan the day','today',10],['Write project proposal','today',45],['Review budget','week',30]].forEach(([a,c,e],i)=>save('t'+uid()+i,{k:'task',list:'main',title:a+' (example)',col:c,est:e,spent:0,order:Date.now()+i,notes:'',subs:[],due:'',rep:'',doneOn:''})))));
   const left=tasks('today').reduce((a,t)=>a+Math.max(0,t.est*60-t.spent),0);
   $('plan').textContent=left?`${dur(left)} of work left today. Finish around ${new Date(Date.now()+left*1000).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'})}.`:'';
-  const days=[...Array(7)].map((_,i)=>{const d=plus(i-6);return{d,...(items.get('day_'+d)||{secs:0,done:0})}});
+  const range=Math.max(7,Math.min(90,Number($('reportRange').value)||7));
+  const rawDays=[...Array(range)].map((_,i)=>{const d=plus(i-(range-1));return{d,...(items.get('day_'+d)||{secs:0,done:0})}});
+  const days=range===90?rawDays.reduce((groups,d,i)=>{const n=Math.floor(i/7);(groups[n]||= {d:d.d,secs:0,done:0}).secs+=d.secs;groups[n].done+=d.done;return groups},[]):rawDays;
   const max=Math.max(1,...days.map(d=>d.secs));
-  $('total').textContent=`${dur(days.reduce((a,d)=>a+d.secs,0))} focused, ${days.reduce((a,d)=>a+d.done,0)} done`;
-  $('bars').replaceChildren(...days.map(d=>{const bar=el('i');bar.style.height=d.secs?Math.max(2,d.secs/max*62)+'%':'0%';return el('div',{},dur(d.secs),bar,new Date(d.d+'T12:00').toLocaleDateString([],{weekday:'short'}),el('span',{textContent:d.done+' done'}))}));
+  $('reportHeading').textContent=range===7?'Last 7 days':`Last ${range} days`;
+  $('total').textContent=`${dur(rawDays.reduce((a,d)=>a+d.secs,0))} focused · ${rawDays.reduce((a,d)=>a+d.done,0)} tasks completed`;
+  $('bars').style.gridTemplateColumns=`repeat(${days.length}, minmax(0,1fr))`;
+  $('bars').replaceChildren(...days.map(d=>{const bar=el('i');bar.style.height=d.secs?Math.max(2,d.secs/max*62)+'%':'0%';const date=new Date(d.d+'T12:00');const label=range===7?date.toLocaleDateString([],{weekday:'short'}):date.toLocaleDateString([],{month:'numeric',day:'numeric'});return el('div',{},dur(d.secs),bar,label,el('span',{textContent:d.done+' done'}))}));
   renderFocus();taskMotion.clear();
   if((editor?.node.contains(focused)||adder?.node.contains(focused))&&focused.isConnected)focused.focus();
   else if(focusKey)document.querySelector(`[data-focus-key="${focusKey}"]`)?.focus();
@@ -879,6 +883,7 @@ function renderSidebarLists(listEntries,cur,taskCount,selectList){
   const projectForm=renderProjectEditor();if(projectForm)root.append(projectForm);
   if(!form.isConnected||form.parentNode===$('listsPanel'))root.append(form);
 }
+$('reportRange').onchange=()=>render();
 $('reportBtn').onclick=()=>{$('report').hidden=!$('report').hidden;$('reportBtn').setAttribute('aria-pressed',String(!$('report').hidden));if(!$('report').hidden)$('report').scrollIntoView({behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'auto':'smooth'})};
 const audio=()=>{try{ac||=new AudioContext();ac.resume()}catch{}};
 document.addEventListener('click',()=>audio(),{once:true});
