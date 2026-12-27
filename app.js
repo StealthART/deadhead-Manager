@@ -20,7 +20,7 @@ const firebaseConfig={
   measurementId:'G-7TXHNJ95ZQ'
 };
 const firebaseApp=initializeApp(firebaseConfig),auth=getAuth(firebaseApp),db=getFirestore(firebaseApp),googleProvider=new GoogleAuthProvider();
-let col=null,cloudWrites=null,ready=false,editing=null,focusing=false,accountUser=null,authResolved=false,remoteEmpty=false,pendingLocalImport=new Map(),accountError='',offlineMode=false;
+let col=null,cloudWrites=null,ready=false,focusing=false,accountUser=null,authResolved=false,remoteEmpty=false,pendingLocalImport=new Map(),accountError='',offlineMode=false;
 
 function local(){try{localStorage.setItem(KEY,JSON.stringify([...items]))}catch{}}
 function readLocal(){try{return new Map(JSON.parse(localStorage.getItem(KEY)||'[]'))}catch{return new Map()}}
@@ -43,6 +43,8 @@ const all=k=>[...items].filter(([,v])=>v.k===k).map(([id,v])=>({id,...v}));
 const prefs=()=>items.get('prefs')||{k:'prefs',list:'main',pomo:false,timer:null};
 const setPrefs=p=>save('prefs',{...prefs(),...p});
 const put=(t,p)=>{const {id,...v}=t;save(id,{...v,...p})};
+// Firestore rejects undefined values, so an unsorted task has the urgent/imp keys removed instead.
+const setQuadrant=(id,urgent,imp)=>{const {urgent:_u,imp:_i,...rest}=items.get(id);save(id,urgent===undefined?rest:{...rest,urgent,imp})};
 const curList=()=>prefs().list==='all'||items.has(prefs().list)?prefs().list:'main';
 const where=t=>t.doneOn?'done':(t.due&&t.due<=iso()?'today':t.col);
 const tasks=c=>all('task').filter(t=>(curList()==='all'||t.list===curList())&&where(t)===c).sort((a,b)=>a.order-b.order);
@@ -105,8 +107,8 @@ function cardMenu(c,t){
     const current=t.urgent===undefined&&t.imp===undefined?'unsorted':t.urgent&&t.imp?'do':t.imp?'schedule':t.urgent?'delegate':'later';
     const placement=select('Move to quadrant',options,current);
     placement.onchange=()=>act(()=>{
-      const flags=placement.value==='unsorted'?{urgent:undefined,imp:undefined}:{urgent:placement.value==='do'||placement.value==='delegate',imp:placement.value==='do'||placement.value==='schedule'};
-      put({id:t.id,...items.get(t.id)},flags)
+      if(placement.value==='unsorted')setQuadrant(t.id,undefined,undefined);
+      else setQuadrant(t.id,placement.value==='do'||placement.value==='delegate',placement.value==='do'||placement.value==='schedule')
     });
     menu.append(el('label',{},'Matrix placement ',placement));
   }
@@ -520,7 +522,7 @@ function renderMatrix(){
   const open=['backlog','week','today'].flatMap(tasks).filter(shown);
   const unsorted=open.filter(t=>t.urgent===undefined&&t.imp===undefined);
   const side=el('aside',{className:'matrix-unsorted'},el('h2',{textContent:'Unsorted'}),el('div',{className:'count',textContent:`${unsorted.length} ${unsorted.length===1?'task':'tasks'} · Not urgent or important`}),...unsorted.map(card));
-  droppable(side,id=>put({id,...items.get(id)},{urgent:false,imp:false}));
+  droppable(side,id=>setQuadrant(id,undefined,undefined));
   const grid=el('div',{className:'matrix-grid'},...[['Do first','q-do',true,true],['Schedule','q-schedule',false,true],['Delegate','q-delegate',true,false],['Drop or later','q-later',false,false]].map(([name,cls,u,i])=>{
     const itemsInQuadrant=open.filter(t=>(!u&&!i?(t.urgent!==undefined||t.imp!==undefined):true)&&!!t.urgent===u&&!!t.imp===i);
     const box=el('section',{className:`matrix-quadrant ${cls}`},el('div',{className:'matrix-quadrant-heading'},el('h2',{textContent:name}),el('span',{className:'matrix-count',textContent:itemsInQuadrant.length})),el('div',{className:'count',textContent:`${u?'Urgent':'Not urgent'} · ${i?'Important':'Not important'}`}),...itemsInQuadrant.map(card));
@@ -954,7 +956,7 @@ let stopSnapshot=null;
 onAuthStateChanged(auth,user=>{
   stopSnapshot?.();stopSnapshot=null;
   accountUser=user;authResolved=true;accountError='';remoteEmpty=false;ready=false;
-  items.clear();editing=adder=null;pendingLocalImport=readLocal();
+  items.clear();editor=adder=null;pendingLocalImport=readLocal();
   col=null;cloudWrites=null;updateAccountUI();updateWriteStatus();render();
   if(!user){
     $('app').hidden=!offlineMode;$('loginPage').hidden=offlineMode;

@@ -144,7 +144,14 @@ public class DeadheadManagerServer {
                 return;
             }
 
-            String id = URLDecoder.decode(rawPath.substring("/api/items/".length()), StandardCharsets.UTF_8);
+            String id;
+            try {
+                // URLDecoder is for form data and turns '+' into a space; keep '+' literal in paths.
+                id = URLDecoder.decode(rawPath.substring("/api/items/".length()).replace("+", "%2B"), StandardCharsets.UTF_8);
+            } catch (IllegalArgumentException e) {
+                sendJson(ex, 400, "{\"error\":\"Invalid item id\"}");
+                return;
+            }
             if (!isValidId(id)) {
                 sendJson(ex, 400, "{\"error\":\"Invalid item id\"}");
                 return;
@@ -163,20 +170,39 @@ public class DeadheadManagerServer {
                     }
                 }
                 case "PUT" -> {
-                    String body = readBody(ex).trim();
-                    if (!storeItemIfJsonObject(id, body)) {
-                        sendJson(ex, 400, "{\"error\":\"Request body must be a valid JSON object\"}");
+                    String body;
+                    try {
+                        body = readBody(ex).trim();
+                    } catch (BodyTooLargeException e) {
+                        sendJson(ex, 413, "{\"error\":\"Request body too large\"}");
                         return;
                     }
                     synchronized (STORE) {
-                        saveToDisk();
+                        String previous = STORE.get(id);
+                        if (!storeItemIfJsonObject(id, body)) {
+                            sendJson(ex, 400, "{\"error\":\"Request body must be a valid JSON object\"}");
+                            return;
+                        }
+                        try {
+                            saveToDisk();
+                        } catch (IOException e) {
+                            if (previous == null) STORE.remove(id); else STORE.put(id, previous);
+                            sendJson(ex, 500, "{\"error\":\"Could not save data\"}");
+                            return;
+                        }
                     }
                     sendJson(ex, 200, "{\"ok\":true,\"id\":" + jsonString(id) + "}");
                 }
                 case "DELETE" -> {
                     synchronized (STORE) {
-                        STORE.remove(id);
-                        saveToDisk();
+                        String previous = STORE.remove(id);
+                        try {
+                            saveToDisk();
+                        } catch (IOException e) {
+                            if (previous != null) STORE.put(id, previous);
+                            sendJson(ex, 500, "{\"error\":\"Could not save data\"}");
+                            return;
+                        }
                     }
                     sendJson(ex, 200, "{\"ok\":true,\"id\":" + jsonString(id) + "}");
                 }
@@ -189,7 +215,7 @@ public class DeadheadManagerServer {
 
     private static boolean isValidId(String id) {
         if (id == null || id.isEmpty() || id.length() > 128) return false;
-        if (id.contains("/") || id.contains("\\") || id.contains("..")) return false;
+        if (id.contains("/") || id.contains("\\") || id.equals(".") || id.equals("..")) return false;
         for (int i = 0; i < id.length(); i++) {
             if (id.charAt(i) < 0x20) return false;
         }
@@ -205,11 +231,15 @@ public class DeadheadManagerServer {
         return true;
     }
 
+    private static final class BodyTooLargeException extends IOException {
+        BodyTooLargeException() { super("Body too large"); }
+    }
+
     private static String readBody(HttpExchange ex) throws IOException {
         try (InputStream in = ex.getRequestBody()) {
             byte[] bytes = in.readNBytes(MAX_BODY_BYTES + 1);
             if (bytes.length > MAX_BODY_BYTES) {
-                throw new IOException("Body too large");
+                throw new BodyTooLargeException();
             }
             return new String(bytes, StandardCharsets.UTF_8);
         }
