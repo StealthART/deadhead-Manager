@@ -1,4 +1,5 @@
 import {createWriteQueue} from './writeQueue.mjs';
+import {normalizePomodoroSettings, pomodoroDurationSeconds, nextPomodoroPhase} from './pomodoro.mjs';
 import {initializeApp} from 'https://www.gstatic.com/firebasejs/13.5.1/firebase-app.js';
 import {getAuth,onAuthStateChanged,GoogleAuthProvider,signInWithPopup,signOut} from 'https://www.gstatic.com/firebasejs/13.5.1/firebase-auth.js';
 import {getFirestore,collection,doc,onSnapshot,setDoc,deleteDoc,runTransaction} from 'https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js';
@@ -74,7 +75,7 @@ function remindCheck(){
 }
 
 /* timer: {id, phase:'work'|'break', since:ms or 0, used:seconds in this phase} */
-const limit=tm=>!prefs().pomo?Infinity:tm.phase==='work'?1500:300;
+const limit=tm=>!prefs().pomo?Infinity:pomodoroDurationSeconds(tm.phase, prefs().pomodoro);
 const elapsed=tm=>Math.min(limit(tm),tm.used+(tm.since?(Date.now()-tm.since)/1000:0));
 function flush(stop){
   const tm=prefs().timer;if(!tm)return;
@@ -130,8 +131,8 @@ function tick(){
   let secs=elapsed(tm);
   if(tm.since&&secs>=limit(tm)){
     beep();
-    if(tm.phase==='work'){flush();setPrefs({timer:{id:tm.id,phase:'break',used:0,since:Date.now()}})}
-    else setPrefs({timer:{id:tm.id,phase:'work',used:0,since:0}});
+    if(tm.phase==='work'){const cycles=(tm.cycles||0)+1,phase=nextPomodoroPhase(cycles,prefs().pomodoro);flush();setPrefs({timer:{id:tm.id,phase,cycles,used:0,since:Date.now()}})}
+    else setPrefs({timer:{id:tm.id,phase:'work',cycles:tm.cycles||0,used:0,since:0}});
     render();return;
   }
   const spent=items.get(tm.id).spent+(tm.since&&tm.phase==='work'?secs-tm.used:0);
@@ -705,7 +706,9 @@ function renderFocus(){
   $('fname').textContent=t?t.title:'Today is clear';
   const fin=tasks('done').filter(x=>x.doneOn===iso()).length;$('fbar').max=fin+q.length||1;$('fbar').value=fin;$('fcount').textContent=`${fin}/${fin+q.length} done`;
   $('upn').textContent='Up next · '+q.filter(x=>x.id!==t?.id).length;
-  $('phase').textContent=t?(tm.phase==='break'?'Break':tm.since?'Focusing on':'Paused'):'';
+  $('phase').textContent=t?(tm.phase==='longBreak'?'Long break':tm.phase==='break'?'Break':tm.since?'Focusing on':'Paused'):'';
+  const pomodoro=normalizePomodoroSettings(prefs().pomodoro);
+  for(const [key,value] of Object.entries(pomodoro)){$('pomo-'+key).value=value;}
   $('play').textContent=tm?.since?'Pause':'Resume';
   for(const i of ['play','doneBtn','skip','clock','est'])$(i).hidden=!t;
   $('subs').replaceChildren(...(t?.subs||[]).map((s,n)=>el('li',{},el('label',{},el('input',{type:'checkbox',checked:s.d,onchange:e=>{put({id:t.id,...items.get(t.id)},{subs:t.subs.map((x,i)=>i===n?{...x,d:e.target.checked}:x)});render()}}),' '+s.t))));
@@ -886,6 +889,7 @@ $('play').onclick=()=>{audio();const tm=prefs().timer;if(tm.since)flush();else s
 $('doneBtn').onclick=()=>{const id=prefs().timer.id;complete(id,true);const q=tasks('today');if(q.length)start(q[0].id);render()};
 $('skip').onclick=()=>{next(prefs().timer.id);render()};
 $('pomo').onchange=e=>{const tm=prefs().timer,running=tm?.since;flush();setPrefs({pomo:e.target.checked});const c=prefs().timer;if(c)setPrefs({timer:{...c,phase:'work',used:0,since:running?Date.now():0}});render()};
+for(const key of ['work','shortBreak','longBreak','longBreakEvery'])$('pomo-'+key).onchange=e=>{const pomodoro=normalizePomodoroSettings({...prefs().pomodoro,[key]:e.target.value});const tm=prefs().timer,running=tm?.since;flush();setPrefs({pomodoro});const current=prefs().timer;if(current)setPrefs({timer:{...current,used:0,since:running?Date.now():0}});render()};
 
 function boot(){ready=true;render()}
 function useLocal(){
