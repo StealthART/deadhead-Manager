@@ -695,3 +695,96 @@ button.p{box-shadow:0 1px 2px #0002}
   .calwrap .times{max-height:56vh}
   .calwrap .grid{min-width:560px}
 }
+
+
+/* Routines + reports parity: clearer hierarchy, compact metrics and responsive panels */
+.section-kicker{display:block;margin-bottom:5px;color:var(--mute);font-size:9px;font-weight:750;letter-spacing:.13em}
+#routines{max-width:980px;padding:12px 4px 110px}
+.routine-heading{align-items:flex-start;margin:4px 0 20px;padding:5px 2px 17px;border-bottom:1px solid var(--line)}
+.routine-heading h2{font:700 25px/1.15 var(--d);letter-spacing:-.025em}
+.routine-heading p{margin:7px 0 0;font-size:12px}
+.routine-heading>div{min-width:0;flex:1}
+.routine-date{padding:7px 11px;border:1px solid var(--line);border-radius:999px;background:var(--card);font-size:11px;font-weight:600}
+.routine-progress{height:5px;max-width:300px;margin-top:11px;border-radius:99px;background:var(--line);overflow:hidden}
+.routine-progress i{display:block;width:0;height:100%;border-radius:inherit;background:var(--go);transition:width .2s ease}
+.routine-week{padding:17px 18px;border-radius:16px;box-shadow:0 4px 18px #0000000a}
+.routine-week-heading{align-items:center;margin-bottom:12px}
+.routine-week-heading h3,.routine-today-heading h3{margin:0;font-size:15px;font-weight:700}
+.routine-week-heading>div,.routine-today-heading>div{min-width:0}
+.routine-week-heading .count{max-width:60%;font-size:11px}
+.routine-week-row{padding:12px 2px;border-top-color:color-mix(in srgb,var(--line) 75%,transparent)}
+.routine-week-copy strong{font-size:12px}
+.routine-week-track{height:6px}
+.routine-missed-heading{margin:20px 0 9px;padding-top:17px}
+.routine-missed-row{padding:10px 2px;border-top-color:color-mix(in srgb,var(--line) 75%,transparent)}
+.routine-missed-row>div{gap:4px}
+.routine-missed-row strong{font-size:12px}
+.routine-missed-row .routine-complete{min-height:30px;padding:5px 10px;font-size:11px}
+.routine-today{margin-top:22px}
+.routine-today-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:0 2px 10px}
+.routine-today-note{color:var(--mute);font-size:11px}
+.routine-card{position:relative;min-height:72px;margin:8px 0;padding:13px 15px 13px 17px;border-radius:13px;box-shadow:0 2px 9px #00000008;transition:border-color .15s ease,transform .15s ease,background .15s ease}
+.routine-card:before{position:absolute;inset:13px auto 13px 0;width:3px;border-radius:0 4px 4px 0;background:var(--go);content:""}
+.routine-card:hover{border-color:color-mix(in srgb,var(--go) 45%,var(--line));transform:translateY(-1px)}
+.routine-card-main{gap:13px}
+.routine-time{display:grid;place-items:center;min-width:68px;min-height:34px;padding:5px 8px;border:1px solid var(--line);border-radius:9px;background:var(--card);font-size:11px;font-weight:650}
+.routine-copy{gap:5px}
+.routine-copy strong{font-size:13px}
+.routine-copy span{font-size:11px}
+.routine-complete{min-height:34px;padding:7px 13px;border-radius:9px;font-size:11px}
+.routine-done{background:color-mix(in srgb,var(--panel) 72%,var(--bg));box-shadow:none}
+.routine-done:before{background:var(--ok)}
+.routine-check{padding:6px 9px;border-radius:8px;background:color-mix(in srgb,var(--ok) 10%,var(--panel));font-size:10px}
+#report{max-width:1100px;margin:10px auto 90px;padding:0;border:0;background:transparent}
+.report-shell{display:grid;gap:14px}
+.report-top{display:flex;align-items:flex-end;justify-content:space-between;gap:14px;padding:5px 2px 15px;border-bottom:1px solid var(--line)}
+.report-top h2{margin:0;font:700 25px/1.15 var(--d);letter-spacing:-.025em}
+.report-range{display:grid;gap:4px;color:var(--mute);font-size:10px;font-weight:600}
+.report-range select{min-width:112px;min-height:34px;padding:6px 28px 6px 10px;color:var(--ink);font-size:11px}
+.report-tabs{display:flex;gap:4px;width:max-content;max-width:100%;padding:4px;border:1px solid var(--line);border-radius:11px;background:var(--card)}
+.report-tabs button{min-width:92px;min-height:31px;padding:6px 12px;border:1px solid transparent;border-radius:8px;background:transparent;color:var(--mute);font-size:11px;font-weight:650}
+.report-tabs button.on{border-color:var(--line);background:var(--panel);color:var(--ink);box-shadow:0 1px 4px #00000012}
+.report-metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+.report-metric{display:grid;gap:6px;min-width:0;padding:13px 14px;border:1px solid var(--line);border-radius:13px;background:var(--panel)}
+.report-metric span{color:var(--mute);font-size:10px;font-weight:600}
+.report-metric strong{overflow:hidden;font:700 21px/1.15 var(--d);font-variant-numeric:tabular-nums;text-overflow:ellipsis}
+.report-metric small{color:var(--mute);font-size:10px}
+.report-panel{min-width:0;padding:16px;border:1px solid var(--line);border-radius:15px;background:var(--panel);box-shadow:0 3px 14px #00000008}
+.report-panel-heading{display:flex;align-items:baseline;justify-content:space-between;gap:12px;margin-bottom:12px}
+.report-panel-heading h3{margin:0;font-size:14px;font-weight:700}
+.report-panel-heading .count{margin:0;text-align:right;font-size:11px}
+#reportOverview #bars{height:190px;padding-top:8px;gap:6px}
+#reportOverview #bars div{gap:5px;font-size:10px}
+#reportOverview #bars i{min-height:0;max-width:38px;margin:0 auto;width:100%}
+#reportOverview #bars span{color:var(--mute);font-size:9px}
+#reportSessions #sessionHistory,#reportHabits #habitReportList{margin-top:0}
+#reportSessions .session-row,#reportHabits .habit-report-row{border-radius:10px;background:var(--card)}
+@media(max-width:850px){.report-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:600px){
+  #routines{padding:8px 0 110px}
+  .routine-heading{gap:8px}
+  .routine-heading h2,.report-top h2{font-size:21px}
+  .routine-date{max-width:130px;white-space:normal;text-align:center}
+  .routine-week{padding:12px}
+  .routine-week-heading{align-items:flex-start;flex-direction:column;gap:5px}
+  .routine-week-heading .count{max-width:none;text-align:left}
+  .routine-today-heading{align-items:flex-start;flex-direction:column;gap:4px}
+  .routine-card{align-items:flex-start;padding:11px 10px 11px 13px}
+  .routine-card-main{gap:8px}
+  .routine-time{min-width:56px;padding:4px 5px;font-size:10px}
+  .routine-copy strong{font-size:12px}
+  .routine-complete{padding:6px 9px}
+  .report-top{align-items:flex-start}
+  .report-tabs{width:100%}
+  .report-tabs button{flex:1;min-width:0;padding-inline:7px}
+  .report-metrics{gap:7px}
+  .report-metric{padding:10px}
+  .report-metric strong{font-size:18px}
+  .report-panel{padding:11px}
+  .report-panel-heading{align-items:flex-start;flex-direction:column;gap:4px}
+  .report-panel-heading .count{text-align:left}
+  #reportOverview #bars{height:165px;gap:3px}
+}
+@media(prefers-reduced-motion:reduce){
+  .routine-card,.routine-progress i{transition:none}
+}
