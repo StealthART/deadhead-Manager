@@ -1,6 +1,7 @@
 import {createWriteQueue} from './writeQueue.mjs';
 import {normalizePomodoroSettings, pomodoroDurationSeconds, nextPomodoroPhase} from './pomodoro.mjs';
 import {getWeekStart, summarizeRoutineWeek} from './routineAnalytics.mjs';
+import {snapDropTime} from './calendarScheduling.mjs';
 import {initializeApp} from 'https://www.gstatic.com/firebasejs/13.5.1/firebase-app.js';
 import {getAuth,onAuthStateChanged,GoogleAuthProvider,signInWithPopup,signOut} from 'https://www.gstatic.com/firebasejs/13.5.1/firebase-auth.js';
 import {getFirestore,collection,doc,onSnapshot,setDoc,deleteDoc,runTransaction} from 'https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js';
@@ -471,7 +472,7 @@ function move(id,c){
 }
 function droppable(box,fn){
   box.ondragover=e=>{e.preventDefault();box.classList.add('over')};box.ondragleave=e=>{if(!box.contains(e.relatedTarget))box.classList.remove('over')};
-  box.ondrop=e=>{e.preventDefault();box.classList.remove('over');const id=e.dataTransfer.getData('text');if(items.get(id)?.k==='task')act(()=>fn(id))};
+  box.ondrop=e=>{e.preventDefault();box.classList.remove('over');const id=e.dataTransfer.getData('text');if(items.get(id)?.k==='task')act(()=>fn(id,e))};
 }
 function openAdder(c){const x=composer(null,c);adder={col:c,node:x.f};render();x.title.focus()}
 function quick(v,c,due){
@@ -539,7 +540,14 @@ function renderMatrix(){
   $('matrix').replaceChildren(el('div',{className:'matrix-layout'},side,grid));
 }
 const addDays=(d,n)=>{const x=new Date(d);x.setDate(x.getDate()+n);return x};
-function setSlot(id,due,time){const t={id,...items.get(id)};put(t,{due,time,col:due>iso()?'week':due?'today':t.col})}
+function setSlot(id,due,time,event){
+  const t={id,...items.get(id)};
+  if(time&&event?.currentTarget?.dataset?.time){
+    const cell=event.currentTarget,rect=cell.getBoundingClientRect();
+    time=snapDropTime(Number(time.slice(0,2)),event.clientY-rect.top,rect.height);
+  }
+  put(t,{due,time,col:due>iso()?'week':due?'today':t.col});
+}
 function slotAdder(due,time){
   const i=field('Task name, then Enter',{maxLength:200}),f=el('form',{},i),key=due+time;
   f.onsubmit=e=>{e.preventDefault();const v=i.value.trim();if(!v)return;adder=null;act(()=>{quick(v,due>iso()?'week':'today');const [id]=[...items].filter(([,x])=>x.k==='task').pop();setSlot(id,due,time)})};
@@ -577,7 +585,7 @@ function renderCal(){
   const subtitle={day:'Daily schedule',week:'Weekly schedule',month:'Monthly schedule'}[mode];
   const chip=t=>{const b=btn(t.title,()=>{setPrefs({view:'board',hidden:[]});edit(t.id)},{draggable:true,title:t.title});b.ondragstart=e=>e.dataTransfer.setData('text',t.id);return b};
   const slot=(due,time,cls,list,row=null,colIndex=null)=>{
-    const c=el('div',{className:cls+(row===null?'':' cal-slot')},...list.map(t=>{const b=chip(t);if(time){const minutes=Number(t.est)||30;const height=Math.max(22,minutes/60*CAL_HOUR_HEIGHT);b.classList.add('cal-event');b.style.height=height+'px';b.title=`${t.title}${t.est?' · '+t.est+'m estimate':''}`}return b}));
+    const c=el('div',{className:cls+(row===null?'':' cal-slot')},...list.map(t=>{const b=chip(t);if(time){const minutes=Number(t.est)||30;const height=Math.max(22,minutes/60*CAL_HOUR_HEIGHT),minute=Number(time.slice(3,5))||0;b.classList.add('cal-event');b.style.top=(2+minute/60*CAL_HOUR_HEIGHT)+'px';b.style.height=height+'px';b.title=`${t.title} · ${time}${t.est?' · '+t.est+'m estimate':''}`}return b}));
     if(row!==null){
       c.dataset.slotRow=row;c.dataset.slotCol=colIndex;c.dataset.due=due;c.dataset.time=time;
       const date=new Date(due+'T12:00').toLocaleDateString([],{weekday:'long',month:'long',day:'numeric'});
