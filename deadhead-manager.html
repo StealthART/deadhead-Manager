@@ -90,8 +90,8 @@
 </section>
 
 <div id="focus" hidden><div>
-<div class="row"><h2 style="margin-right:auto">Today</h2><label><input type="checkbox" id="pomo"> Pomodoro 25/5</label><button id="exit" class="icon-button" title="Back to board" aria-label="Back to board"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 10V4H4v5m0-5 7 7M15 14v6h5v-5m0 5-7-7"/></svg></button></div>
-<div class="bar"><progress id="fbar" aria-label="Done today"></progress><span id="fcount"></span></div>
+<div class="row"><h2 style="margin-right:auto">Today</h2><label><input type="checkbox" id="pomo"> Pomodoro</label><button id="exit" class="icon-button" title="Back to board" aria-label="Back to board"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 10V4H4v5m0-5 7 7M15 14v6h5v-5m0 5-7-7"/></svg></button></div>
+<details id="pomoSettings"><summary>Timer settings</summary><div class="pomo-settings-grid"><label>Focus (min)<input id="pomo-work" type="number" min="1" max="180"></label><label>Short break<input id="pomo-shortBreak" type="number" min="1" max="180"></label><label>Long break<input id="pomo-longBreak" type="number" min="1" max="180"></label><label>Long break every<input id="pomo-longBreakEvery" type="number" min="1" max="12"></label></div></details><div class="bar"><progress id="fbar" aria-label="Done today"></progress><span id="fcount"></span></div>
 <div id="now"><div id="fname"></div><div id="clock">00:00:00</div></div>
 <div id="phase" class="count"></div><div id="est" class="count"></div>
 <div class="row"><button id="play" class="p">Pause</button><button id="doneBtn">Mark done</button><button id="skip">Skip</button></div>
