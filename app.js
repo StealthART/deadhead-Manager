@@ -685,7 +685,7 @@ function render(){
   const viewChanged=lastView!==null&&lastView!==view;lastView=view;
   document.querySelectorAll('#views button').forEach(b=>{b.classList.toggle('on',b.dataset.v===view);b.setAttribute('aria-pressed',String(b.dataset.v===view))});
   $('focusBtn').hidden=view==='board'&&!(prefs().hidden||[]).includes('today');
-  for(const [v,i,f] of [['board','board',renderBoard],['matrix','matrix',renderMatrix],['cal','cal',renderCal]]){
+  for(const [v,i,f] of [['board','board',renderBoard],['matrix','matrix',renderMatrix],['cal','cal',renderCal],['routines','routines',renderRoutines]]){
     const root=$(i);root.hidden=view!==v;
     if(view===v){
       if(viewChanged){root.classList.remove('view-entering');void root.offsetWidth;root.classList.add('view-entering')}
@@ -732,6 +732,35 @@ function render(){
   renderFocus();taskMotion.clear();
   if((editor?.node.contains(focused)||adder?.node.contains(focused))&&focused.isConnected)focused.focus();
   else if(focusKey)document.querySelector(`[data-focus-key="${focusKey}"]`)?.focus();
+}
+function renderRoutines(){
+  const date=iso(),todayHabits=all('task').filter(t=>!t.doneOn&&habitOf(t)&&(t.due||date)<=date);
+  const completed=all('task').filter(t=>t.doneOn===date&&habitOf(t));
+  const active=todayHabits.sort((a,b)=>(a.time||'').localeCompare(b.time||'')||a.title.localeCompare(b.title));
+  const groups=new Map();
+  for(const t of [...all('task').filter(x=>habitOf(x)&&x.doneOn),...active]){
+    const key=t.title.trim().toLocaleLowerCase(),g=groups.get(key)||{title:t.title,dates:[],tasks:[]};
+    if(t.doneOn)g.dates.push(t.doneOn);if(!t.doneOn)g.tasks.push(t);groups.set(key,g);
+  }
+  const streakFor=dates=>{const set=new Set(dates);let cursor=new Date(date+'T12:00'),n=0;if(!set.has(date))cursor.setDate(cursor.getDate()-1);while(set.has(iso(cursor))){n++;cursor.setDate(cursor.getDate()-1)}return n};
+  const total=active.length+completed.length,done=completed.length;
+  $('routineDate').textContent=new Date(date+'T12:00').toLocaleDateString([],{weekday:'long',month:'long',day:'numeric'});
+  $('routineSummary').textContent=total?done+' of '+total+' completed today · '+Math.round(done/total*100)+'%':'No routines scheduled for today.';
+  const cards=active.map(t=>{
+    const h=habitOf(t),group=groups.get(t.title.trim().toLocaleLowerCase()),streak=streakFor(group?.dates||[]);
+    const slot=t.time||slotsOn(h,t.due||date)[t.count||0]?.t||'';
+    const button=btn('Complete',()=>act(()=>{complete(t.id,true);render()}),{className:'p routine-complete'});
+    return el('article',{className:'routine-card'},
+      el('div',{className:'routine-card-main'},
+        el('div',{className:'routine-time',textContent:slot||'Anytime'}),
+        el('div',{className:'routine-copy'},el('strong',{textContent:t.title}),el('span',{textContent:(streak?streak+' day streak · ':'')+(t.due&&t.due<date?'Overdue':'Scheduled today')}))),
+      button);
+  });
+  for(const t of completed){
+    const group=groups.get(t.title.trim().toLocaleLowerCase()),streak=streakFor(group?.dates||[]);
+    cards.push(el('article',{className:'routine-card routine-done'},el('div',{className:'routine-card-main'},el('div',{className:'routine-time',textContent:t.time||'Done'}),el('div',{className:'routine-copy'},el('strong',{textContent:t.title}),el('span',{textContent:streak+' day streak'}))),el('span',{className:'routine-check',textContent:'Completed'})));
+  }
+  $('routineList').replaceChildren(...(cards.length?cards:[el('p',{className:'empty-sessions',textContent:'No habits or recurring tasks scheduled today. Create a recurring task to build your routine.'})]));
 }
 function renderFocus(){
   $('focus').hidden=!focusing;if(!focusing)return;
