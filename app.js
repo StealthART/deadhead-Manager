@@ -79,8 +79,12 @@ const limit=tm=>!prefs().pomo?Infinity:pomodoroDurationSeconds(tm.phase, prefs()
 const elapsed=tm=>Math.min(limit(tm),tm.used+(tm.since?(Date.now()-tm.since)/1000:0));
 function flush(stop){
   const tm=prefs().timer;if(!tm)return;
-  const now=elapsed(tm),add=tm.since&&tm.phase==='work'?Math.max(0,Math.round(now-tm.used)):0;
-  if(add&&items.has(tm.id)){put({id:tm.id,...items.get(tm.id)},{spent:items.get(tm.id).spent+add,log:[...(items.get(tm.id).log||[]),[Date.now(),add]].slice(-20)});day(add,0)}
+  const now=elapsed(tm),add=tm.since?Math.max(0,Math.round(now-tm.used)):0,endedAt=Date.now();
+  if(add>0){
+    const task=items.get(tm.id);
+    save('s'+uid(),{k:'session',taskId:tm.id,title:task?.title||'Deleted task',phase:tm.phase,startedAt:tm.since,endedAt,seconds:add,date:iso(new Date(tm.since))});
+    if(tm.phase==='work'&&task){put({id:tm.id,...task},{spent:task.spent+add,log:[...(task.log||[]),[endedAt,add]].slice(-20)});day(add,0)}
+  }
   setPrefs({timer:stop?null:{...tm,used:now,since:0}});
 }
 function start(id){flush(true);setPrefs({timer:{id,phase:'work',since:Date.now(),used:0}})}
@@ -699,6 +703,16 @@ function render(){
   $('total').textContent=`${dur(rawDays.reduce((a,d)=>a+d.secs,0))} focused · ${rawDays.reduce((a,d)=>a+d.done,0)} tasks completed`;
   $('bars').style.gridTemplateColumns=`repeat(${days.length}, minmax(0,1fr))`;
   $('bars').replaceChildren(...days.map(d=>{const bar=el('i');bar.style.height=d.secs?Math.max(2,d.secs/max*62)+'%':'0%';const date=new Date(d.d+'T12:00');const label=range===7?date.toLocaleDateString([],{weekday:'short'}):date.toLocaleDateString([],{month:'numeric',day:'numeric'});return el('div',{},dur(d.secs),bar,label,el('span',{textContent:d.done+' done'}))}));
+  const from=plus(-(range-1)),sessions=all('session').filter(x=>x.date>=from&&x.date<=iso()).sort((x,y)=>y.startedAt-x.startedAt);
+  const work=sessions.filter(x=>x.phase==='work'),breaks=sessions.filter(x=>x.phase!=='work');
+  const workSeconds=work.reduce((n,x)=>n+x.seconds,0),breakSeconds=breaks.reduce((n,x)=>n+x.seconds,0);
+  $('sessionSummary').textContent=`${work.length} focus sessions · ${dur(workSeconds)} focused · ${dur(breakSeconds)} on breaks`;
+  const rows=sessions.slice(0,50).map(x=>el('div',{className:'session-row'},
+    el('span',{className:'session-phase '+(x.phase==='work'?'focus':'break'),textContent:x.phase==='work'?'Focus':x.phase==='longBreak'?'Long break':'Break'}),
+    el('span',{className:'session-task',textContent:x.title}),
+    el('time',{textContent:new Date(x.startedAt).toLocaleString([],{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'})}),
+    el('strong',{textContent:dur(x.seconds)})));
+  $('sessionHistory').replaceChildren(...(rows.length?rows:[el('p',{className:'empty-sessions',textContent:'No sessions in this date range yet. Start a focus timer to build your history.'})]));
   renderFocus();taskMotion.clear();
   if((editor?.node.contains(focused)||adder?.node.contains(focused))&&focused.isConnected)focused.focus();
   else if(focusKey)document.querySelector(`[data-focus-key="${focusKey}"]`)?.focus();
