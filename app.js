@@ -67,7 +67,8 @@ function complete(id,yes){
   if(yes&&h){const {id:_,...v}=t,late=t.due&&t.due<iso(),n=(late?0:t.count||0)+1,more=n<(h.byDay?slotsOn(h,iso()).length:h.times);
     const due=nextAllowed(h,plus(more?(h.per==='day'?0:1):(h.per==='day'?1:7-new Date().getDay()))),count=more?n:0;
     save('t'+uid(),{...v,habit:h,rep:'',count,due,remind:remindAt(h,due,count),time:timeOn(h,due,count),reminded:false,log:[],col:'week',spent:0,doneOn:'',subs:t.subs.map(x=>({...x,d:false})),order:Date.now()});
-    put({id,...items.get(id)},{habit:null,rep:''})}
+    // Keep the habit definition on completed occurrences so reports can calculate history.
+  }
 }
 function remindCheck(){
   if(!ready)return;const d=new Date(),now=iso(d)+'T'+d.toTimeString().slice(0,5);
@@ -713,6 +714,21 @@ function render(){
     el('time',{textContent:new Date(x.startedAt).toLocaleString([],{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'})}),
     el('strong',{textContent:dur(x.seconds)})));
   $('sessionHistory').replaceChildren(...(rows.length?rows:[el('p',{className:'empty-sessions',textContent:'No sessions in this date range yet. Start a focus timer to build your history.'})]));
+  const completedHabits=all('task').filter(t=>t.doneOn&&habitOf(t));
+  const habitGroups=new Map();
+  for(const task of completedHabits){const key=task.title.trim().toLocaleLowerCase(),group=habitGroups.get(key)||{title:task.title,dates:[]};group.dates.push(task.doneOn);habitGroups.set(key,group)}
+  const habitRows=[...habitGroups.values()].map(group=>{
+    const dates=[...new Set(group.dates)].sort(),recent=dates.filter(d=>d>=from&&d<=iso()).length;
+    const dateSet=new Set(dates);let streak=0,cursor=new Date(iso()+'T12:00');
+    if(!dateSet.has(iso()))cursor.setDate(cursor.getDate()-1);
+    while(dateSet.has(iso(cursor))){streak++;cursor.setDate(cursor.getDate()-1)}
+    const rate=Math.round(recent/Math.max(1,range)*100);
+    return el('div',{className:'habit-report-row'},
+      el('div',{className:'habit-report-name'},el('strong',{textContent:group.title}),el('span',{textContent:recent+' completions · '+streak+' day streak'})),
+      el('div',{className:'habit-rate'},el('div',{className:'habit-rate-track'},el('i',{style:{width:Math.min(100,rate)+'%'}})),el('span',{textContent:rate+'%'})));
+  }).sort((x,y)=>x.textContent.localeCompare(y.textContent));
+  $('habitReportSummary').textContent=habitRows.length?completedHabits.length+' completed habit occurrences recorded':'No completed habits recorded yet.';
+  $('habitReportList').replaceChildren(...(habitRows.length?habitRows:[el('p',{className:'empty-sessions',textContent:'Complete a recurring task to start building habit analytics.'})]));
   renderFocus();taskMotion.clear();
   if((editor?.node.contains(focused)||adder?.node.contains(focused))&&focused.isConnected)focused.focus();
   else if(focusKey)document.querySelector(`[data-focus-key="${focusKey}"]`)?.focus();
