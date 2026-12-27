@@ -50,10 +50,9 @@ button.p{background:var(--go);border-color:var(--go);color:var(--on)}
 :root[data-sidebar=expanded] .sidebar-list-heading{display:flex;align-items:center;gap:4px;padding:4px 4px 7px}
 :root[data-sidebar=expanded] .sidebar-list-heading>span{flex:1}
 .sidebar-list-title:focus{outline:2px solid var(--go);outline-offset:3px;border-radius:4px}
-.sidebar-heading-action,.sidebar-row-action{display:grid;place-items:center;flex:none;width:28px;height:28px;padding:0;border:0;background:transparent;color:var(--mute)}
+.sidebar-heading-action,.sidebar-row-action{display:grid;place-items:center;flex:none;width:26px;height:28px;border-radius:8px;padding:0;border:0;background:transparent;color:var(--mute)}
 .sidebar-heading-action:hover,.sidebar-row-action:hover{background:var(--card);color:var(--ink)}
 .sidebar-list-row{display:grid;grid-template-columns:minmax(0,1fr) 26px;gap:2px;align-items:center;min-width:0}
-.sidebar-list-row.virtual-list{grid-template-columns:minmax(0,1fr)}
 .sidebar-list-row .sidebar-list{min-width:0}
 .sidebar-list-row .sidebar-row-action,.sidebar-project-heading>.sidebar-row-action{opacity:0}
 .sidebar-list-row:hover .sidebar-row-action,.sidebar-list-row:focus-within .sidebar-row-action,.sidebar-project-heading:hover>.sidebar-row-action,.sidebar-project-heading:focus-within>.sidebar-row-action{opacity:1}
@@ -66,7 +65,9 @@ button.p{background:var(--go);border-color:var(--go);color:var(--on)}
 .sidebar-project-icon{display:inline-grid;place-items:center;flex:none;width:18px;height:18px;color:var(--project-color,var(--go))}
 .sidebar-project-icon svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 .sidebar-project-toggle small{font-size:12px;color:var(--mute)}
-.sidebar-project-chevron{color:var(--mute);font-size:16px;line-height:1}
+.sidebar-project-chevron{display:grid;place-items:center;flex:none;width:12px;color:var(--mute);font-size:16px;line-height:1}
+.sidebar-project-lists{display:flex;flex-direction:column;gap:2px;margin-left:14px;padding-left:6px;border-left:1px solid var(--line)}
+.sidebar-project-lists>#listForm{margin:2px 0 4px}
 .sidebar-unassigned{display:flex;flex-direction:column;gap:2px;min-height:8px;border-radius:9px}
 .sidebar-unassigned-label{padding:5px 10px 2px;color:var(--mute);font-size:11px}
 .sidebar-editor{display:flex;flex-direction:column;gap:8px;min-width:0;margin-top:6px;padding:9px;border:1px solid var(--line);border-radius:10px;background:var(--panel)}
@@ -74,8 +75,14 @@ button.p{background:var(--go);border-color:var(--go);color:var(--on)}
 #sidebarLists>#listForm #listName{width:100%!important}
 .list-project-field{display:flex;flex-direction:column;gap:4px;color:var(--mute);font-size:12px}
 .list-project-field select{width:100%;min-width:0}
-#sidebarLists .swatches{gap:5px}
-.sidebar-editor-actions{display:flex;flex-wrap:wrap;gap:5px}
+.sidebar-editor-actions{display:grid;grid-template-columns:1fr 1fr;gap:5px}
+.sidebar-editor-actions>.late,.sidebar-editor-actions>[id=listDelete]{grid-column:1/-1}
+#sidebarLists .swatches{gap:3px;flex-wrap:nowrap}
+#sidebarLists button.sw{width:15px;height:15px;flex:none}
+#sidebarLists .swatches input[type=color]{flex:none;width:20px;height:20px;padding:0;border:0;border-radius:50%;background:none;-webkit-appearance:none;appearance:none;overflow:hidden}
+#sidebarLists .swatches input[type=color]::-webkit-color-swatch-wrapper{padding:0}
+#sidebarLists .swatches input[type=color]::-webkit-color-swatch{border:1px solid var(--line);border-radius:50%}
+#sidebarLists .sidebar-row-action{border-radius:8px}
 .sidebar-editor-actions button{padding:5px 8px;font-size:12px}
 @media(hover:none){.sidebar-list-row .sidebar-row-action,.sidebar-project-heading>.sidebar-row-action{opacity:1}}
 #drawerBackdrop{position:fixed;inset:0;z-index:9;background:#0008}

@@ -730,7 +730,7 @@ function listEditor(id){
   $('listName').value=id?listName(id):'';$('listColors').replaceChildren(swatches(LIST_COLORS,listColor,c=>listColor=c));
   $('listProject').replaceChildren(el('option',{value:'',textContent:'Ungrouped'}),...projects().map(project=>el('option',{value:project.id,textContent:project.name})));
   $('listProject').value=data.projectId||'';
-  $('listDelete').hidden=!id||id==='main';$('listDelete').textContent='Delete list';$('listForm').hidden=false;$('listName').focus();
+  $('listDelete').hidden=!id||id==='main';$('listDelete').textContent='Delete list';$('listForm').hidden=false;render();$('listName').focus();
 }
 const closeList=()=>{
   const key=listEditing?`list-edit-${listEditing}`:'sidebar-new-list';
@@ -834,6 +834,8 @@ function acceptListDrop(target,projectId){
 }
 function renderSidebarLists(listEntries,cur,taskCount,selectList){
   const root=$('sidebarLists'),expanded=!!prefs().sidebarExpanded,form=$('listForm');
+  // The editor opens directly under the list being edited (or under the heading for a new list).
+  const withEditor=(row,id)=>!form.hidden&&listEditing===id&&id?[row,form]:[row];
   root.replaceChildren();
   if(!expanded){$('listsPanel').append(form);return}
   const availableProjects=projects(),known=new Set(availableProjects.map(p=>p.id));
@@ -844,7 +846,7 @@ function renderSidebarLists(listEntries,cur,taskCount,selectList){
   const header=el('div',{className:'sidebar-list-heading'},title,
     icon('plus','New list',()=>listEditor(null)),icon('folder','New project',()=>projectEditor(null)));
   header.querySelectorAll('button').forEach((b,i)=>{b.classList.add('sidebar-heading-action');b.dataset.focusKey=i?'sidebar-new-project':'sidebar-new-list'});
-  root.append(header,sidebarListRow('all','All lists',taskCount('all'),cur==='all',selectList));
+  root.append(header,...(!form.hidden&&!listEditing?[form]:[]),sidebarListRow('all','All lists',taskCount('all'),cur==='all',selectList));
   const projectCount=id=>listIds.filter(([listId])=>listData(listId).projectId===id).reduce((n,[listId])=>n+taskCount(listId),0);
   for(const project of availableProjects){
     const collapsed=(prefs().collapsedProjects||[]).includes(project.id);
@@ -856,21 +858,23 @@ function renderSidebarLists(listEntries,cur,taskCount,selectList){
     toggle.setAttribute('aria-expanded',String(!collapsed));toggle.dataset.focusKey=`project-toggle-${project.id}`;
     const iconNode=el('span',{className:'sidebar-project-icon',innerHTML:svgMarkup('folder'),ariaHidden:'true'});
     iconNode.style.setProperty('--project-color',project.color||'var(--go)');
-    toggle.append(iconNode,el('span',{className:'sidebar-list-name',textContent:project.name}),el('small',{textContent:projectCount(project.id)}),
-      el('span',{className:'sidebar-project-chevron',textContent:collapsed?'›':'⌄','aria-hidden':'true'}));
+    toggle.append(el('span',{className:'sidebar-project-chevron',textContent:collapsed?'›':'⌄','aria-hidden':'true'}),iconNode,el('span',{className:'sidebar-list-name',textContent:project.name}),el('small',{textContent:projectCount(project.id)}));
     const edit=icon('edit',`Edit project ${project.name}`,()=>projectEditor(project.id));edit.classList.add('sidebar-row-action');edit.dataset.focusKey=`project-edit-${project.id}`;
     const heading=el('div',{className:'sidebar-project-heading'},toggle,edit);
     acceptListDrop(heading,project.id);section.append(heading);
-    if(!collapsed)for(const [id,name] of listIds.filter(([listId])=>listData(listId).projectId===project.id))
-      section.append(sidebarListRow(id,name,taskCount(id),cur===id,selectList));
+    if(!collapsed){
+      const nested=el('div',{className:'sidebar-project-lists'});
+      for(const [id,name] of listIds.filter(([listId])=>listData(listId).projectId===project.id))nested.append(...withEditor(sidebarListRow(id,name,taskCount(id),cur===id,selectList),id));
+      section.append(nested);
+    }
     root.append(section);
   }
   const ungroupedGroup=el('div',{className:'sidebar-unassigned'});
   if(availableProjects.length)ungroupedGroup.append(el('div',{className:'sidebar-unassigned-label',textContent:'Ungrouped'}));
-  for(const [id,name] of ungrouped)ungroupedGroup.append(sidebarListRow(id,name,taskCount(id),cur===id,selectList));
+  for(const [id,name] of ungrouped)ungroupedGroup.append(...withEditor(sidebarListRow(id,name,taskCount(id),cur===id,selectList),id));
   acceptListDrop(ungroupedGroup,'');root.append(ungroupedGroup);
   const projectForm=renderProjectEditor();if(projectForm)root.append(projectForm);
-  root.append(form);
+  if(!form.isConnected||form.parentNode===$('listsPanel'))root.append(form);
 }
 $('reportBtn').onclick=()=>{$('report').hidden=!$('report').hidden;$('reportBtn').setAttribute('aria-pressed',String(!$('report').hidden));if(!$('report').hidden)$('report').scrollIntoView({behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'auto':'smooth'})};
 const audio=()=>{try{ac||=new AudioContext();ac.resume()}catch{}};
