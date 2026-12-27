@@ -283,7 +283,7 @@ const hm=m=>m?Math.floor(m/60)+':'+String(m%60).padStart(2,'0'):'';
 const mins=v=>{const [a,b]=v.trim().split(':');return Math.max(0,b===undefined?Math.round(+a||0):(+a||0)*60+(+b||0))};
 
 function schedulePop(d,done){
-  const x={due:d.due||'',deadline:d.deadline||'',remind:d.remind||'',habit:d.habit?{...d.habit,at:[...(d.habit.at||[])]}:null};
+  const x={due:d.due||'',time:d.time||'',deadline:d.deadline||'',remind:d.remind||'',habit:d.habit?{...d.habit,at:[...(d.habit.at||[])]}:null};
   let tab=x.habit?'habit':x.remind?'remind':'sched';let diff=!!x.habit?.byDay,pickDay=new Date().getDay();
   const h=x.habit||{times:1,per:'day',days:'all',start:iso(),at:[],show:false};let set=h.at.length>0||diff;
   const same=(h.at||[]).map((t,i)=>({t,l:h.labels?.[i]||''})),byDay=JSON.parse(JSON.stringify(h.byDay||{}));
@@ -293,7 +293,7 @@ function schedulePop(d,done){
   const date=(label,key)=>field(label,{type:'date',value:x[key],onchange:e=>x[key]=e.target.value});
   function draw(){
     const body=[];
-    if(tab==='sched')body.push(el('p',{textContent:'Moves to Today on its do date.'}),line('Do date',date('Do date','due')),line('Deadline',date('Deadline','deadline')));
+    if(tab==='sched')body.push(el('p',{textContent:'Moves to Today on its do date. Add a time to place it precisely on your calendar.'}),line('Do date',date('Do date','due')),line('Time',field('Time',{type:'time',value:x.time,onchange:e=>x.time=e.target.value})),line('Deadline',date('Deadline','deadline')));
     if(tab==='remind')body.push(el('p',{textContent:'Alerts you here while this page is open.'}),line('Remind me',field('Reminder time',{type:'datetime-local',value:x.remind,onchange:e=>x.remind=e.target.value})));
     if(tab==='habit'){
       body.push(el('p',{textContent:'Repeats on its own rhythm. Missed turns never pile up as overdue.'}),seg([['any','Anytime'],['set','At set times']],set?'set':'any',v=>{set=v==='set';if(set&&!same.length)same.push({t:'09:00',l:''});draw()}));
