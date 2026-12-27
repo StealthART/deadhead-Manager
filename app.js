@@ -303,7 +303,7 @@ function schedulePop(d,done){
         if(diff)body.push(el('div',{className:'seg'},...['S','M','T','W','T','F','S'].map((n,i)=>btn(n,()=>{pickDay=i;draw()},{className:i===pickDay?'on':'',ariaLabel:['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'][i]}))));
         const rows=diff?(byDay[pickDay]||=[]):same;
         body.push(...rows.map((a,i)=>el('div',{className:'line slotrow'},field('Time '+(i+1),{type:'time',value:a.t,onchange:e=>a.t=e.target.value}),field('Label (optional)',{type:'text',value:a.l,maxLength:40,oninput:e=>a.l=e.target.value}),btn('×',()=>{rows.splice(i,1);draw()},{ariaLabel:'Remove time'}))),
-          ...(diff&&!rows.length?[el('p',{textContent:'No turns on this day.'})]:[]),btn('+ Add time',()=>{rows.push({t:'18:00',l:''});draw()}));
+          ...(diff&&!rows.length?[el('p',{textContent:'No turns on this day'})]:[]),btn('+ Add time',()=>{rows.push({t:'18:00',l:''});draw()}));
       }
       const days=select('Days',[['all','Every day'],['sunthu','Sun to Thu'],['monfri','Mon to Fri']],h.days);days.onchange=()=>h.days=days.value;
       if(!(set&&diff))body.push(line('Days',days));
@@ -314,7 +314,7 @@ function schedulePop(d,done){
         if(tab==='habit'){
           const sorted=a=>a.filter(z=>z.t).sort((p,q)=>p.t.localeCompare(q.t)),rows=set&&!diff?sorted(same):[];
           const days=set&&diff?Object.fromEntries(Object.entries(byDay).map(([k,v])=>[k,sorted(v)])):null;
-          if(days&&!Object.values(days).some(v=>v.length)){pop.append(el('p',{className:'late',textContent:'Add a time to at least one day.'}));return}
+          if(days&&!Object.values(days).some(v=>v.length)){pop.append(el('p',{className:'late',textContent:'Add a time to at least one day'}));return}
           const habit={times:set?rows.length||1:h.times,per:set?'day':h.per,days:h.days,start:h.start||iso(),show:!!h.show,at:rows.map(z=>z.t),labels:rows.map(z=>z.l),byDay:days};
           const due=nextAllowed(habit,habit.start<iso()?iso():habit.start);
           if(days)habit.times=slotsOn(habit,due).length;
@@ -431,7 +431,9 @@ function card(t){
     clock.dataset.run=t.id;clock.dataset.status=status;clock.title=`${status}: ${clock.textContent}`;
     clock.setAttribute('aria-label',`${status}, ${clock.textContent}`);
   }
-  c.append(el('div',{className:'task-meta'},time,...(clock?[clock]:[]),date));
+  const pct=completed?100:t.est>0?Math.min(100,Math.round(t.spent/(t.est*60)*100)):t.spent>0?50:0;
+  const bloom=el('i',{className:'bloom',title:`Progress ${pct}%`});bloom.style.setProperty('--p',pct);bloom.setAttribute('role','img');bloom.setAttribute('aria-label',`Progress ${pct}%`);
+  c.append(el('div',{className:'task-meta'},bloom,time,...(clock?[clock]:[]),date));
   if(t.tags?.length)c.append(el('div',{className:'tags'},...t.tags.map(g=>tagChip(g))));
   if(t.notes)c.append(el('div',{className:'note',textContent:t.notes,title:t.notes}));
   if(t.subs.length){
@@ -496,23 +498,23 @@ function renderBoard(){
       ...(addControl?[addControl]:[]),collapse));
     if(c==='done'){
       for(const d of new Set(ts.map(t=>t.doneOn))){const g=ts.filter(t=>t.doneOn===d);box.append(el('div',{className:'dayhead'},new Date(d+'T12:00').toLocaleDateString([],{weekday:'short',month:'short',day:'numeric'}),el('span',{textContent:g.length+(g.length===1?' task':' tasks')})),...g.map(doneCard))}
-      if(!ts.length)box.append(el('p',{className:'count',textContent:'Finished tasks land here.'}));return box}
+      if(!ts.length)box.append(el('p',{className:'count',textContent:'Finished tasks land here'}));return box}
     const cols=c==='week'?['week','today']:[c],done=tasks('done').filter(t=>cols.includes(t.col)&&t.doneOn>=plus(c==='today'?0:-6)).length,n=done+cols.flatMap(tasks).length;
-    if(n)box.append(el('div',{className:'bar'},el('progress',{max:n,value:done}),`${done}/${n} DONE`));
+    if(n)box.append(el('div',{className:'bar'},el('progress',{max:n,value:done}),`${done}/${n} done`));
     if(adding)box.append(adder.node);
     const recurring=c==='today'?[]:ts.filter(habitOf),scheduled=ts.filter(t=>!recurring.includes(t)&&(t.due||t.time));
     const taskItems=ts.filter(t=>!scheduled.includes(t)),taskEstimate=taskItems.reduce((sum,t)=>sum+t.est,0);
     const regular=taskItems.filter(t=>!recurring.includes(t)),taskContent=[];
     if(regular.length)taskContent.push(...regular.map(card));
     if(recurring.length)taskContent.push(el('div',{className:'sect',textContent:'Recurring'}),...recurring.map(card));
-    if(!taskContent.length)taskContent.push(el('p',{className:'count',textContent:'No tasks.'}));
+    if(!taskContent.length)taskContent.push(el('p',{className:'count',textContent:'No tasks'}));
     const taskLabel=`Tasks · ${taskItems.length}`+(taskEstimate?` · ${long(taskEstimate)}`:'');
     box.append(persistedDetails(`tasks:${c}`,taskLabel,taskContent,'task-section tasks-section'));
     const byDate=new Map();
     for(const t of scheduled){const day=t.due||iso();if(!byDate.has(day))byDate.set(day,[]);byDate.get(day).push(t)}
     const scheduleContent=byDate.size?[...byDate].sort(([a],[b])=>a.localeCompare(b)).map(([day,group])=>
       persistedDetails(`scheduled-day:${c}:${day}`,`${scheduledDayLabel(day)} · ${group.length}`,group.map(card),'schedule-day')
-    ): [el('p',{className:'count',textContent:'No scheduled tasks.'})];
+    ): [el('p',{className:'count',textContent:'No scheduled tasks'})];
     box.append(persistedDetails(`scheduled:${c}`,`Scheduled · ${scheduled.length}`,scheduleContent,'task-section scheduled-section'));
     if(c==='today')box.append(iconLabel('play','Start focusing',()=>$('focusBtn').click(),{className:'blitz'}));
     return box;
@@ -586,7 +588,7 @@ function renderCal(){
     const ts=tasks(c).filter(t=>!t.due&&shown(t));
     const group=el('details',{className:'unscheduled-group'});group.open=true;
     const summary=el('summary',{},el('span',{textContent:name}),el('span',{className:'unscheduled-count',textContent:ts.length}));
-    group.append(summary,...(ts.length?ts.map(card):[el('div',{className:'count',textContent:'All scheduled.'})]));
+    group.append(summary,...(ts.length?ts.map(card):[el('div',{className:'count',textContent:'All scheduled'})]));
     side.append(group);
   }
 
@@ -601,7 +603,7 @@ function renderCal(){
   }else{
     const days=[...Array(n)].map((_,i)=>addDays(start,i));
     const cells=[el('div',{className:'hd','aria-hidden':'true'}),...days.map(d=>el('div',{className:'hd'+(iso(d)===today?' now':''),title:fmt(d,{weekday:'long',month:'long',day:'numeric'}),ariaLabel:fmt(d,{weekday:'long',month:'long',day:'numeric'})},
-      el('span',{className:'day-label',textContent:fmt(d,{weekday:'short'}).toLocaleUpperCase()}),el('span',{className:'day-number',textContent:String(d.getDate())}))),
+      el('span',{className:'day-label',textContent:fmt(d,{weekday:'short'})}),el('span',{className:'day-number',textContent:String(d.getDate())}))),
       el('div',{textContent:'All day',className:'ad'}),...days.map((d,i)=>slot(iso(d),'','ad'+(iso(d)===today?' today-col':''),open.filter(t=>t.due===iso(d)&&!t.time),0,i))];
     for(let h=0;h<24;h++){
       const time=String(h).padStart(2,'0')+':00';
@@ -689,7 +691,7 @@ function render(){
   }
   if(ready&&!all('task').length&&view==='board')$('board').querySelector('.today')?.append(btn('Add example tasks',()=>act(()=>[['Plan the day','today',10],['Write project proposal','today',45],['Review budget','week',30]].forEach(([a,c,e],i)=>save('t'+uid()+i,{k:'task',list:'main',title:a+' (example)',col:c,est:e,spent:0,order:Date.now()+i,notes:'',subs:[],due:'',rep:'',doneOn:''})))));
   const left=tasks('today').reduce((a,t)=>a+Math.max(0,t.est*60-t.spent),0);
-  $('plan').textContent=left?`${dur(left)} of work left today. Finish around ${new Date(Date.now()+left*1000).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'})}.`:'';
+  $('plan').textContent=left?`${dur(left)} of work left today, finishing around ${new Date(Date.now()+left*1000).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'})}`:'';
   const days=[...Array(7)].map((_,i)=>{const d=plus(i-6);return{d,...(items.get('day_'+d)||{secs:0,done:0})}});
   const max=Math.max(1,...days.map(d=>d.secs));
   $('total').textContent=`${dur(days.reduce((a,d)=>a+d.secs,0))} focused, ${days.reduce((a,d)=>a+d.done,0)} done`;
