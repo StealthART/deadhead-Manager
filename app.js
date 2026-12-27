@@ -1,5 +1,6 @@
 import {createWriteQueue} from './writeQueue.mjs';
 import {normalizePomodoroSettings, pomodoroDurationSeconds, nextPomodoroPhase} from './pomodoro.mjs';
+import {getWeekStart, summarizeRoutineWeek} from './routineAnalytics.mjs';
 import {initializeApp} from 'https://www.gstatic.com/firebasejs/13.5.1/firebase-app.js';
 import {getAuth,onAuthStateChanged,GoogleAuthProvider,signInWithPopup,signOut} from 'https://www.gstatic.com/firebasejs/13.5.1/firebase-auth.js';
 import {getFirestore,collection,doc,onSnapshot,setDoc,deleteDoc,runTransaction} from 'https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js';
@@ -734,20 +735,36 @@ function render(){
   else if(focusKey)document.querySelector(`[data-focus-key="${focusKey}"]`)?.focus();
 }
 function renderRoutines(){
-  const date=iso(),todayHabits=all('task').filter(t=>!t.doneOn&&habitOf(t)&&(t.due||date)<=date);
-  const completed=all('task').filter(t=>t.doneOn===date&&habitOf(t));
+  const date=iso(),weekStart=getWeekStart(date),habitTasks=all('task').filter(t=>habitOf(t));
+  const todayHabits=habitTasks.filter(t=>!t.doneOn&&(t.due||date)<=date);
+  const completed=habitTasks.filter(t=>t.doneOn===date);
   const active=todayHabits.sort((a,b)=>(a.time||'').localeCompare(b.time||'')||a.title.localeCompare(b.title));
   const groups=new Map();
-  for(const t of [...all('task').filter(x=>habitOf(x)&&x.doneOn),...active]){
-    const key=t.title.trim().toLocaleLowerCase(),g=groups.get(key)||{title:t.title,dates:[],tasks:[]};
-    if(t.doneOn)g.dates.push(t.doneOn);if(!t.doneOn)g.tasks.push(t);groups.set(key,g);
+  for(const t of habitTasks){
+    const key=(t.list||'main')+'::'+t.title.trim().toLocaleLowerCase(),g=groups.get(key)||{title:t.title,list:t.list||'main',dates:[],tasks:[]};
+    if(t.doneOn)g.dates.push(t.doneOn);
+    if(!t.doneOn)g.tasks.push(t);
+    groups.set(key,g);
   }
   const streakFor=dates=>{const set=new Set(dates);let cursor=new Date(date+'T12:00'),n=0;if(!set.has(date))cursor.setDate(cursor.getDate()-1);while(set.has(iso(cursor))){n++;cursor.setDate(cursor.getDate()-1)}return n};
+  const weekly=summarizeRoutineWeek(habitTasks,weekStart,date);
   const total=active.length+completed.length,done=completed.length;
   $('routineDate').textContent=new Date(date+'T12:00').toLocaleDateString([],{weekday:'long',month:'long',day:'numeric'});
-  $('routineSummary').textContent=total?done+' of '+total+' completed today · '+Math.round(done/total*100)+'%':'No routines scheduled for today.';
+  $('routineSummary').textContent=total?done+' of '+total+' due today completed · '+Math.round(done/total*100)+'%':'No routines scheduled for today.';
+  $('routineWeekSummary').textContent=weekly.scheduled?weekly.completed+' of '+weekly.scheduled+' scheduled occurrences completed · '+weekly.missed+' missed':'No routine occurrences scheduled this week yet.';
+  const weekRows=weekly.groups.map(group=>{
+    const streak=streakFor(groups.get(group.key)?.dates||[]);
+    const rate=Math.round(group.completed/Math.max(1,group.scheduled)*100);
+    return el('article',{className:'routine-week-row'},
+      el('div',{className:'routine-week-copy'},el('strong',{textContent:group.title}),el('span',{textContent:group.completed+'/'+group.scheduled+' completed · '+group.missed+' missed'+(streak?' · '+streak+' day streak':'')})),
+      el('div',{className:'routine-week-meter'},el('div',{className:'routine-week-track'},el('i',{style:{width:Math.min(100,rate)+'%'}})),el('span',{textContent:rate+'%'})));
+  });
+  $('routineWeekList').replaceChildren(...(weekRows.length?weekRows:[el('p',{className:'empty-sessions',textContent:'Your weekly routine progress will appear here as recurring tasks come due.'})]));
+  const missed=weekly.missedTasks.sort((a,b)=>(a.due||'').localeCompare(b.due||'')).slice(0,20);
+  $('routineMissedSummary').textContent=weekly.missed?weekly.missed+' overdue occurrence'+(weekly.missed===1?'':'s')+' from this week':'No missed routines this week.';
+  $('routineMissedList').replaceChildren(...(missed.length?missed.map(t=>el('article',{className:'routine-missed-row'},el('div',{},el('strong',{textContent:t.title}),el('span',{textContent:'Due '+new Date(t.due+'T12:00').toLocaleDateString([],{month:'short',day:'numeric'})})),btn('Complete',()=>act(()=>{complete(t.id,true);render()}),{className:'p routine-complete'}))):[el('p',{className:'empty-sessions',textContent:'Nothing missed. Keep your momentum going.'})]));
   const cards=active.map(t=>{
-    const h=habitOf(t),group=groups.get(t.title.trim().toLocaleLowerCase()),streak=streakFor(group?.dates||[]);
+    const h=habitOf(t),group=groups.get((t.list||'main')+'::'+t.title.trim().toLocaleLowerCase()),streak=streakFor(group?.dates||[]);
     const slot=t.time||slotsOn(h,t.due||date)[t.count||0]?.t||'';
     const button=btn('Complete',()=>act(()=>{complete(t.id,true);render()}),{className:'p routine-complete'});
     return el('article',{className:'routine-card'},
@@ -757,7 +774,7 @@ function renderRoutines(){
       button);
   });
   for(const t of completed){
-    const group=groups.get(t.title.trim().toLocaleLowerCase()),streak=streakFor(group?.dates||[]);
+    const group=groups.get((t.list||'main')+'::'+t.title.trim().toLocaleLowerCase()),streak=streakFor(group?.dates||[]);
     cards.push(el('article',{className:'routine-card routine-done'},el('div',{className:'routine-card-main'},el('div',{className:'routine-time',textContent:t.time||'Done'}),el('div',{className:'routine-copy'},el('strong',{textContent:t.title}),el('span',{textContent:streak+' day streak'}))),el('span',{className:'routine-check',textContent:'Completed'})));
   }
   $('routineList').replaceChildren(...(cards.length?cards:[el('p',{className:'empty-sessions',textContent:'No habits or recurring tasks scheduled today. Create a recurring task to build your routine.'})]));
