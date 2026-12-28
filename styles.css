@@ -94,7 +94,6 @@ button.p{background:var(--go);border-color:var(--go);color:var(--on)}
 .drawer-panel>label{font-weight:500}
 .drawer-panel>#search{width:100%;padding:11px 12px}
 .drawer-section-title{justify-content:space-between}
-#lists{display:flex;flex-direction:column;gap:4px}
 #account{border-top:1px solid var(--line);padding-top:12px;display:flex;flex-direction:column;gap:8px}#account p{margin:0;color:var(--mute);font-size:12px;overflow-wrap:anywhere}
 #sideDrawer button{text-align:left}
 .lrow .list-edit{width:32px;height:32px;border-radius:8px}
@@ -117,8 +116,7 @@ main{min-width:0;min-height:0;display:flex;flex-direction:column;overflow:auto;b
 @keyframes drawerIn{from{opacity:.7;transform:translateX(-8px)}to{opacity:1;transform:translateX(0)}}
 @keyframes syncPulse{50%{opacity:.45}}
 main{display:flex;flex-direction:column}
-h1{font:800 18px/1.1 var(--d);margin:0;display:flex;align-items:center;gap:7px}.brand-mark{display:inline-grid;place-items:center;width:28px;height:28px;flex:none;border-radius:9px;background:var(--go);color:var(--on);font:800 15px var(--d)}#lists{display:flex;flex-direction:column;gap:2px}
-#lists button{display:flex;gap:9px;align-items:center}#lists small{margin-left:auto;color:var(--mute)}
+h1{font:800 18px/1.1 var(--d);margin:0;display:flex;align-items:center;gap:7px}.brand-mark{display:inline-grid;place-items:center;width:28px;height:28px;flex:none;border-radius:9px;background:var(--go);color:var(--on);font:800 15px var(--d)}
 .badge{display:inline-grid;place-items:center;width:19px;height:19px;border-radius:5px;font-size:11px;font-weight:600;color:#111;flex:none}
 h2{font:600 16px var(--d);margin:0}#heading{font-size:24px;margin-right:6px}
 #views{margin-left:0;display:flex;gap:2px;border:1px solid var(--line);border-radius:12px;padding:3px}
@@ -795,7 +793,6 @@ button.p{box-shadow:0 1px 2px #0002}
 #focus{z-index:30}
 #report{max-width:960px;width:100%;margin-inline:auto}
 main.report-open :is(#board,#matrix,#cal,#routines){display:none!important}
-#sidebarLists.flash{outline:2px solid var(--go);outline-offset:4px;border-radius:8px}
 #sideDrawer{overflow-x:hidden}
 .drawer-content,.drawer-panel,#account{min-width:0}
 .drawer-panel>#search{max-width:100%}
