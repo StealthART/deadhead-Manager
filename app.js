@@ -48,12 +48,16 @@ const setPrefs=p=>save('prefs',{...prefs(),...p});
 const put=(t,p)=>{const {id,...v}=t;save(id,{...v,...p})};
 // Firestore rejects undefined values, so an unsorted task has the urgent/imp keys removed instead.
 const setQuadrant=(id,urgent,imp)=>{const {urgent:_u,imp:_i,...rest}=items.get(id);save(id,urgent===undefined?rest:{...rest,urgent,imp})};
-const curList=()=>prefs().list==='all'||items.has(prefs().list)?prefs().list:'main';
+// 'main' is the built-in "My tasks" list; it can be deleted like any other list as long as another one remains.
+const hasMain=()=>!prefs().mainDeleted;
+const listCount=()=>(hasMain()?1:0)+all('list').length;
+const defaultList=()=>hasMain()?'main':(all('list')[0]?.id||'main');
+const curList=()=>prefs().list==='all'||items.has(prefs().list)?prefs().list:defaultList();
 const where=t=>t.doneOn?'done':(t.due&&t.due<=iso()?'today':t.col);
 const tasks=c=>all('task').filter(t=>(curList()==='all'||t.list===curList())&&where(t)===c).sort((a,b)=>a.order-b.order);
 const projects=()=>all('project').sort((a,b)=>a.name.localeCompare(b.name));
 
-function addTask(title,c,est){save('t'+uid(),{k:'task',list:curList()==='all'?'main':curList(),title,col:c,est,spent:0,order:Date.now(),notes:'',subs:[],due:'',rep:'',doneOn:''})}
+function addTask(title,c,est){save('t'+uid(),{k:'task',list:curList()==='all'?defaultList():curList(),title,col:c,est,spent:0,order:Date.now(),notes:'',subs:[],due:'',rep:'',doneOn:''})}
 function day(secs,done){const id='day_'+iso(),d=items.get(id)||{k:'day',secs:0,done:0};save(id,{...d,secs:d.secs+secs,done:Math.max(0,d.done+done)})}
 
 const habitOf=t=>t.habit||(t.rep?{times:1,per:t.rep==='7'?'week':'day',days:'all',at:[]}:null);
@@ -163,7 +167,7 @@ function actWithPrefs(fn,includePrefs){
 function replay(from,to,n){const ch=from.pop();if(!ch)return;flush(true);ch.forEach(c=>c[n]?save(c[0],c[n]):remove(c[0]));to.push(ch);editor=null;render()}
 const listData=id=>id==='main'?prefs().main||{}:items.get(id)||{};
 const listName=id=>listData(id).name||'My tasks';
-const listOptions=()=>[['main',listName('main')],...all('list').map(l=>[l.id,l.name])];
+const listOptions=()=>[...(hasMain()?[['main',listName('main')]]:[]),...all('list').map(l=>[l.id,l.name])];
 const projectData=id=>items.get(id)||{};
 function setListProject(id,projectId){
   const data={...listData(id)};
@@ -234,10 +238,10 @@ const ICON={
 const svgMarkup=k=>`<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON[k]}</svg>`;
 function icon(k,label,onclick){const b=btn('',onclick,{className:'ico',title:label,ariaLabel:label});b.innerHTML=svgMarkup(k);return b}
 function iconLabel(k,label,onclick,p={}){const b=btn('',onclick,p);b.append(el('span',{className:'button-icon',innerHTML:svgMarkup(k),'aria-hidden':'true'}),el('span',{textContent:label}));return b}
-for(const [id,key,label] of [['openSearch','search','Search'],['openLists','list','Manage lists'],['openAccount','user','Account'],['reportBtn','report','Reports'],['mode','theme','Theme']]){
+for(const [id,key,label] of [['openSearch','search','Search'],['openAccount','user','Account'],['reportBtn','report','Reports'],['mode','theme','Theme']]){
   $(id).innerHTML=svgMarkup(key);$(id).append(el('span',{className:'rail-label',textContent:label}));
 }
-for(const [id,key] of [['newList','plus'],['closeDrawer','close']])$(id).innerHTML=svgMarkup(key);
+$('closeDrawer').innerHTML=svgMarkup('close');
 function updateSidebar(){
   const expanded=!!prefs().sidebarExpanded,label=expanded?'Collapse sidebar':'Expand sidebar',toggle=$('sidebarToggle');
   document.documentElement.dataset.sidebar=expanded?'expanded':'collapsed';
@@ -253,28 +257,22 @@ let activeDrawer=null,lastDrawerTrigger=null;
 function openDrawer(name,trigger){
   if(activeDrawer===name){closeDrawer();return}
   activeDrawer=name;lastDrawerTrigger=trigger;
-  const names={search:'Search',lists:'Lists',account:'Account'};
+  const names={search:'Search',account:'Account'};
   $('drawerTitle').textContent=names[name];
   for(const panel of document.querySelectorAll('.drawer-panel'))panel.hidden=panel.id!==name+'Panel';
   $('sideDrawer').hidden=false;$('drawerBackdrop').hidden=false;
-  for(const id of ['openSearch','openLists','openAccount'])$(id).setAttribute('aria-expanded',String($(id)===trigger));
+  for(const id of ['openSearch','openAccount'])$(id).setAttribute('aria-expanded',String($(id)===trigger));
   (name==='search'?$('search'):$('drawerTitle')).focus();
 }
 function closeDrawer(){
   if(!activeDrawer)return;
   activeDrawer=null;$('sideDrawer').hidden=true;$('drawerBackdrop').hidden=true;
-  for(const id of ['openSearch','openLists','openAccount'])$(id).setAttribute('aria-expanded','false');
+  for(const id of ['openSearch','openAccount'])$(id).setAttribute('aria-expanded','false');
   if(lastDrawerTrigger?.isConnected)lastDrawerTrigger.focus();
   lastDrawerTrigger=null;
 }
 $('openSearch').onclick=()=>openDrawer('search',$('openSearch'));
 $('openAccount').onclick=()=>openDrawer('account',$('openAccount'));
-$('openLists').onclick=()=>{
-  if(!prefs().sidebarExpanded){setPrefs({sidebarExpanded:true});render()}
-  const lists=$('sidebarLists');lists.scrollIntoView({block:'start'});
-  document.querySelector('[data-focus-key="sidebar-lists-title"]')?.focus();
-  lists.classList.add('flash');setTimeout(()=>lists.classList.remove('flash'),900);
-};
 $('closeDrawer').onclick=closeDrawer;$('drawerBackdrop').onclick=closeDrawer;
 document.addEventListener('keydown',e=>{
   if($('sideDrawer').hidden)return;
@@ -338,7 +336,7 @@ function schedulePop(d,done){
 }
 
 function composer(id,col){
-  const t=id?items.get(id):{title:'',list:curList()==='all'?'main':curList(),est:0,spent:0,subs:[],notes:'',tags:[],col};
+  const t=id?items.get(id):{title:'',list:curList()==='all'?defaultList():curList(),est:0,spent:0,subs:[],notes:'',tags:[],col};
   const d={time:t.time||'',due:t.due||'',deadline:t.deadline||'',remind:t.remind||'',habit:habitOf(t)},subs=t.subs.map(x=>({...x}));
   const where0=id?(t.doneOn?'today':where(t)):col;
   const f=el('form',{className:'editor comp'});
@@ -700,12 +698,6 @@ function render(){
   const listEntries=[['all','All lists'],...listOptions()];
   const selectList=id=>{setPrefs({list:id});editor=adder=null;render()};
   const taskCount=id=>open.filter(t=>id==='all'||t.list===id).length;
-  $('lists').replaceChildren(...listEntries.map(([id,name])=>{
-    const b=btn('',()=>selectList(id),{className:'flat pick'+(id===cur?' on':'')});
-    b.append(badge(name,id),name,el('small',{textContent:taskCount(id)}));
-    const edit=id==='all'?null:icon('edit','Edit or delete list',()=>listEditor(id));
-    if(edit)edit.classList.add('list-edit');
-    return el('div',{className:'lrow'},b,...(edit?[edit]:[]))}));
   renderSidebarLists(listEntries,cur,taskCount,selectList);
   const groupedProject=projects().find(project=>project.id===listData(cur).projectId);
   $('heading').textContent=cur==='all'?'All lists':groupedProject?.name||listName(cur);
@@ -724,7 +716,7 @@ function render(){
       f()
     }else if(i!=='routines')root.replaceChildren()
   }
-  if(ready&&!all('task').length&&view==='board')$('board').querySelector('.today')?.append(btn('Add example tasks',()=>act(()=>[['Plan the day','today',10],['Write project proposal','today',45],['Review budget','week',30]].forEach(([a,c,e],i)=>save('t'+uid()+i,{k:'task',list:'main',title:a+' (example)',col:c,est:e,spent:0,order:Date.now()+i,notes:'',subs:[],due:'',rep:'',doneOn:''})))));
+  if(ready&&!all('task').length&&view==='board')$('board').querySelector('.today')?.append(btn('Add example tasks',()=>act(()=>[['Plan the day','today',10],['Write project proposal','today',45],['Review budget','week',30]].forEach(([a,c,e],i)=>save('t'+uid()+i,{k:'task',list:defaultList(),title:a+' (example)',col:c,est:e,spent:0,order:Date.now()+i,notes:'',subs:[],due:'',rep:'',doneOn:''})))));
   const left=tasks('today').reduce((a,t)=>a+Math.max(0,t.est*60-t.spent),0);
   const filterNote=$('search').value.trim()?`Filtered by "${$('search').value.trim()}"`:'';
   $('plan').textContent=[left?`${dur(left)} of work left today. Finish around ${new Date(Date.now()+left*1000).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'})}.`:'',filterNote].filter(Boolean).join(' · ');
@@ -855,14 +847,13 @@ function listEditor(id){
   $('listName').value=id?listName(id):'';$('listColors').replaceChildren(swatches(LIST_COLORS,listColor,c=>listColor=c));
   $('listProject').replaceChildren(el('option',{value:'',textContent:'Ungrouped'}),...projects().map(project=>el('option',{value:project.id,textContent:project.name})));
   $('listProject').value=data.projectId||'';
-  $('listDelete').hidden=!id||id==='main';$('listDelete').textContent='Delete list';$('listForm').hidden=false;render();$('listName').focus();
+  $('listDelete').hidden=!id||listCount()<=1;$('listDelete').textContent='Delete list';$('listForm').hidden=false;render();$('listName').focus();
 }
 const closeList=()=>{
   const key=listEditing?`list-edit-${listEditing}`:'sidebar-new-list';
   $('listForm').hidden=true;listEditing=null;
   document.querySelector(`[data-focus-key="${key}"]`)?.focus();
 };
-$('newList').onclick=()=>{if(!$('listForm').hidden&&!listEditing)return closeList();listEditor(null)};
 $('listCancel').onclick=closeList;
 $('listForm').onsubmit=e=>{
   e.preventDefault();if(!ready)return;
@@ -879,15 +870,18 @@ $('listForm').onsubmit=e=>{
   actWithPrefs(()=>{if(!id)setPrefs({list:key});save(key,next)},true);
 };
 $('listDelete').onclick=()=>{
-  const id=listEditing;if(!id||id==='main')return;
-  if(!armed){armed=true;$('listDelete').textContent='Move tasks to My tasks?';return}
-  if(all('task').some(t=>t.list===id&&t.id===prefs().timer?.id))flush(true);
-  const switchToMain=prefs().list===id;
+  const id=listEditing;if(!id||listCount()<=1)return;
+  const doomed=all('task').filter(t=>t.list===id);
+  if(!armed){armed=true;$('listDelete').textContent=doomed.length?`Delete list and ${doomed.length} task${doomed.length===1?'':'s'}?`:'Delete list?';return}
+  const hitTimer=doomed.some(t=>t.id===prefs().timer?.id);
+  if(hitTimer)flush(true);
+  const wasSelected=prefs().list===id||(id==='main'&&curList()==='main');
+  const keep={...(wasSelected?{list:'all'}:{}),...(hitTimer?{timer:null}:{})};
   listEditing=null;armed=false;$('listForm').hidden=true;editor=adder=null;
   actWithPrefs(()=>{
-    all('task').filter(t=>t.list===id).forEach(t=>put(t,{list:'main'}));
-    remove(id);
-    if(switchToMain)setPrefs({list:'main'});
+    doomed.forEach(t=>remove(t.id));
+    if(id==='main'){const {main:_main,...rest}=prefs();save('prefs',{...rest,...keep,mainDeleted:true})}
+    else{remove(id);setPrefs(keep)}
   },true);
   document.querySelector('[data-focus-key="sidebar-new-list"]')?.focus();
 };
@@ -915,7 +909,7 @@ function renderProjectEditor(){
       projectEditing=null;
       actWithPrefs(()=>{
         for(const list of all('list'))if(list.projectId===id)setListProject(list.id,'');
-        if(listData('main').projectId===id)setListProject('main','');
+        if(hasMain()&&listData('main').projectId===id)setListProject('main','');
         remove(id);setPrefs({collapsedProjects:collapsed});
       },true);
       document.querySelector('[data-focus-key="sidebar-new-project"]')?.focus();
@@ -962,7 +956,7 @@ function renderSidebarLists(listEntries,cur,taskCount,selectList){
   // The editor opens directly under the list being edited (or under the heading for a new list).
   const withEditor=(row,id)=>!form.hidden&&listEditing===id&&id?[row,form]:[row];
   root.replaceChildren();
-  if(!expanded){$('listsPanel').append(form);return}
+  if(!expanded){form.hidden=true;listEditing=null;$('rail').append(form);return}
   const availableProjects=projects(),known=new Set(availableProjects.map(p=>p.id));
   const listIds=listEntries.filter(([id])=>id!=='all');
   const ungrouped=listIds.filter(([id])=>!known.has(listData(id).projectId));
@@ -999,7 +993,7 @@ function renderSidebarLists(listEntries,cur,taskCount,selectList){
   for(const [id,name] of ungrouped)ungroupedGroup.append(...withEditor(sidebarListRow(id,name,taskCount(id),cur===id,selectList),id));
   acceptListDrop(ungroupedGroup,'');root.append(ungroupedGroup);
   const projectForm=renderProjectEditor();if(projectForm)root.append(projectForm);
-  if(!form.isConnected||form.parentNode===$('listsPanel'))root.append(form);
+  if(!root.contains(form))root.append(form);
 }
 $('reportRange').onchange=()=>render();
 $('reportBtn').onclick=()=>{$('report').hidden=!$('report').hidden;document.querySelector('main').classList.toggle('report-open',!$('report').hidden);$('reportBtn').setAttribute('aria-pressed',String(!$('report').hidden));if(!$('report').hidden)$('report').scrollIntoView({behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'auto':'smooth'})};
