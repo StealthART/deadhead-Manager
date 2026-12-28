@@ -245,6 +245,9 @@ function updateSidebar(){
   toggle.innerHTML=svgMarkup(expanded?'railCollapse':'railExpand');
 }
 $('sidebarToggle').onclick=()=>{setPrefs({sidebarExpanded:!prefs().sidebarExpanded});render()};
+document.querySelector('main').addEventListener('click',e=>{
+  if(e.target===e.currentTarget&&matchMedia('(max-width:760px)').matches&&prefs().sidebarExpanded){setPrefs({sidebarExpanded:false});render()}
+});
 
 let activeDrawer=null,lastDrawerTrigger=null;
 function openDrawer(name,trigger){
@@ -268,8 +271,9 @@ $('openSearch').onclick=()=>openDrawer('search',$('openSearch'));
 $('openAccount').onclick=()=>openDrawer('account',$('openAccount'));
 $('openLists').onclick=()=>{
   if(!prefs().sidebarExpanded){setPrefs({sidebarExpanded:true});render()}
-  $('sidebarLists').scrollIntoView({block:'nearest'});
+  const lists=$('sidebarLists');lists.scrollIntoView({block:'start'});
   document.querySelector('[data-focus-key="sidebar-lists-title"]')?.focus();
+  lists.classList.add('flash');setTimeout(()=>lists.classList.remove('flash'),900);
 };
 $('closeDrawer').onclick=closeDrawer;$('drawerBackdrop').onclick=closeDrawer;
 document.addEventListener('keydown',e=>{
@@ -506,7 +510,7 @@ function renderBoard(){
       for(const d of new Set(ts.map(t=>t.doneOn))){const g=ts.filter(t=>t.doneOn===d);box.append(el('div',{className:'dayhead'},new Date(d+'T12:00').toLocaleDateString([],{weekday:'short',month:'short',day:'numeric'}),el('span',{textContent:g.length+(g.length===1?' task':' tasks')})),...g.map(doneCard))}
       if(!ts.length)box.append(el('p',{className:'count',textContent:'Finished tasks land here.'}));return box}
     const cols=c==='week'?['week','today']:[c],done=tasks('done').filter(t=>cols.includes(t.col)&&t.doneOn>=plus(c==='today'?0:-6)).length,n=done+cols.flatMap(tasks).length;
-    if(n)box.append(el('div',{className:'bar'},el('progress',{max:n,value:done}),`${done}/${n} DONE`));
+    if(n)box.append(el('div',{className:'bar'},el('progress',{max:n,value:done}),`${done}/${n} DONE${c==='week'?' · incl. Today':''}`));
     if(adding)box.append(adder.node);
     const recurring=c==='today'?[]:ts.filter(habitOf),scheduled=ts.filter(t=>!recurring.includes(t)&&(t.due||t.time));
     const taskItems=ts.filter(t=>!scheduled.includes(t)),taskEstimate=taskItems.reduce((sum,t)=>sum+t.est,0);
@@ -574,7 +578,7 @@ function updateCalendarClock(force=false){
   line.style.top=`${now.getMinutes()/60*CAL_HOUR_HEIGHT}px`;
 }
 function renderCal(){
-  const mode=prefs().cal||'week',now=new Date(),today=iso(now);
+  const mode=prefs().cal||(innerWidth<768?'day':'week'),now=new Date(),today=iso(now);
   let start=new Date(now.getFullYear(),now.getMonth(),now.getDate(),12),n=1;
   if(mode==='day')start=addDays(start,month);
   if(mode==='week'){start=addDays(start,month*7-(start.getDay()+6)%7);n=7}
@@ -718,11 +722,12 @@ function render(){
       if(viewChanged){root.classList.remove('view-entering');void root.offsetWidth;root.classList.add('view-entering')}
       root.onanimationend=e=>{if(e.target===root&&e.animationName==='viewEnter')root.classList.remove('view-entering')};
       f()
-    }else root.replaceChildren()
+    }else if(i!=='routines')root.replaceChildren()
   }
   if(ready&&!all('task').length&&view==='board')$('board').querySelector('.today')?.append(btn('Add example tasks',()=>act(()=>[['Plan the day','today',10],['Write project proposal','today',45],['Review budget','week',30]].forEach(([a,c,e],i)=>save('t'+uid()+i,{k:'task',list:'main',title:a+' (example)',col:c,est:e,spent:0,order:Date.now()+i,notes:'',subs:[],due:'',rep:'',doneOn:''})))));
   const left=tasks('today').reduce((a,t)=>a+Math.max(0,t.est*60-t.spent),0);
-  $('plan').textContent=left?`${dur(left)} of work left today. Finish around ${new Date(Date.now()+left*1000).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'})}.`:'';
+  const filterNote=$('search').value.trim()?`Filtered by "${$('search').value.trim()}"`:'';
+  $('plan').textContent=[left?`${dur(left)} of work left today. Finish around ${new Date(Date.now()+left*1000).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'})}.`:'',filterNote].filter(Boolean).join(' · ');
   const range=Math.max(7,Math.min(90,Number($('reportRange').value)||7));
   const rawDays=[...Array(range)].map((_,i)=>{const d=plus(i-(range-1));return{d,...(items.get('day_'+d)||{secs:0,done:0})}});
   const days=range===90?rawDays.reduce((groups,d,i)=>{const n=Math.floor(i/7);(groups[n]||= {d:d.d,secs:0,done:0}).secs+=d.secs;groups[n].done+=d.done;return groups},[]):rawDays;
@@ -997,7 +1002,7 @@ function renderSidebarLists(listEntries,cur,taskCount,selectList){
   if(!form.isConnected||form.parentNode===$('listsPanel'))root.append(form);
 }
 $('reportRange').onchange=()=>render();
-$('reportBtn').onclick=()=>{$('report').hidden=!$('report').hidden;$('reportBtn').setAttribute('aria-pressed',String(!$('report').hidden));if(!$('report').hidden)$('report').scrollIntoView({behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'auto':'smooth'})};
+$('reportBtn').onclick=()=>{$('report').hidden=!$('report').hidden;document.querySelector('main').classList.toggle('report-open',!$('report').hidden);$('reportBtn').setAttribute('aria-pressed',String(!$('report').hidden));if(!$('report').hidden)$('report').scrollIntoView({behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'auto':'smooth'})};
 const audio=()=>{try{ac||=new AudioContext();ac.resume()}catch{}};
 document.addEventListener('click',()=>audio(),{once:true});
 $('focusBtn').onclick=()=>{if(!ready)return;audio();focusing=true;const q=tasks('today');if(!q.some(t=>t.id===prefs().timer?.id)&&q.length)start(q[0].id);render()};
