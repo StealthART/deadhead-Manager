@@ -788,3 +788,93 @@ button.p{box-shadow:0 1px 2px #0002}
 @media(prefers-reduced-motion:reduce){
   .routine-card,.routine-progress i{transition:none}
 }
+
+
+/* Responsive fixes (UI review): shell, dock, matrix, task actions, header, drawers, reports, touch targets */
+#rail{z-index:8}
+#focus{z-index:30}
+#report{max-width:960px;width:100%;margin-inline:auto}
+main.report-open :is(#board,#matrix,#cal,#routines){display:none!important}
+#sidebarLists.flash{outline:2px solid var(--go);outline-offset:4px;border-radius:8px}
+#sideDrawer{overflow-x:hidden}
+.drawer-content,.drawer-panel,#account{min-width:0}
+.drawer-panel>#search{max-width:100%}
+#accountHeading{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+#sideDrawer #account button{text-align:center}
+#routines{width:100%}
+
+/* Collapsed columns: slim strip instead of an empty 220px box */
+#board .col.shut{flex:0 0 48px;width:48px;min-width:48px;max-width:48px;padding:8px 4px}
+
+/* Matrix: stack Unsorted above the quadrants on narrow screens */
+@media(max-width:900px){
+  .matrix-layout{grid-template-columns:minmax(0,1fr);height:auto}
+  .matrix-unsorted{max-height:none}
+  .matrix-grid{min-height:0}
+  .calwrap .side{max-height:340px}
+  .calwrap .side .rail-toggle{transform:rotate(90deg)}
+  .times{grid-template-columns:48px repeat(var(--n),minmax(64px,1fr));scrollbar-gutter:stable}
+  #sideDrawer{left:calc(var(--rail-width) + 16px);width:min(360px,calc(100vw - var(--rail-width) - 16px))}
+}
+@media(min-width:601px) and (max-width:900px){
+  .matrix-grid{grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:none}
+}
+@media(max-width:600px){
+  .matrix-grid{grid-template-columns:minmax(0,1fr);grid-template-rows:none}
+}
+
+/* Tablet board: two columns instead of four clipped ones */
+@media(min-width:761px) and (max-width:900px){
+  #board{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-content:start;overflow:auto}
+  #board>.col,#board .col.shut{min-width:0;max-width:none;width:auto;flex:none;height:auto;min-height:220px}
+  #board .col.shut{min-height:0;flex-direction:row}
+  #board .col.shut button,#board .col.shut .flat{writing-mode:horizontal-tb;padding:4px 8px}
+}
+
+@media(max-width:760px){
+  :root{--rail-width:52px}
+  main{--mpad:12px;padding:12px var(--mpad) 0}
+  /* compact header: title + status on one row, undo/redo beside them, view tabs below */
+  #appHeader{display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:6px 8px;min-height:0;padding-bottom:6px}
+  .header-controls{display:contents}
+  #heading{grid-column:1;grid-row:1;font-size:20px}
+  .sync-indicator{grid-column:2;grid-row:1;order:0;font-size:0;gap:0}
+  .sync-indicator::before{width:8px;height:8px}
+  .history-controls{grid-column:3;grid-row:1}
+  #tagFilter{grid-column:1/-1;grid-row:3;max-width:none}
+  #views{grid-column:1/-1;grid-row:2;order:0;width:100%;overflow-x:auto}
+  #views button{flex:1;min-height:40px;white-space:nowrap}
+  #msg,#plan{margin-top:4px}
+  /* opaque dock at the bottom of the scroller, nothing shows through or beneath it */
+  #dock{position:sticky;bottom:0;z-index:6;display:flex;align-items:flex-end;flex-wrap:nowrap;gap:8px;margin-inline:calc(var(--mpad)*-1);padding:8px var(--mpad) calc(8px + env(safe-area-inset-bottom));background:var(--bg);border-top:1px solid var(--line)}
+  #add{flex:1 1 0;min-width:0;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px;padding:6px}
+  #add input{grid-column:1/-1}
+  #add select,#add button{min-height:40px}
+  #focusBtn{flex:none;width:44px;height:44px;padding:0;margin:0}
+  #focusBtn span{display:none}
+  #routines,#report{padding-bottom:16px}
+  /* task actions sit in their own row under the card, never over the title */
+  #board .task .acts,.task .acts{position:static;grid-column:1/-1;justify-content:flex-end;gap:2px;margin-top:2px;padding:6px 0 0;background:transparent;border:0;border-top:1px solid var(--line);border-radius:0;box-shadow:none;opacity:1;pointer-events:auto;transform:none}
+  #board .task>.right{max-width:none}
+  /* collapsed columns become a slim horizontal bar */
+  #board .col.shut{flex:0 0 auto;width:100%;max-width:none;min-width:0;height:auto;flex-direction:row;padding:8px 12px}
+  #board .col.shut button,#board .col.shut .flat{writing-mode:horizontal-tb;padding:6px 8px}
+  /* expanded sidebar dims the page */
+  :root[data-sidebar=expanded] main::after{content:'';position:fixed;inset:0;z-index:7;background:#0007}
+  #focus>div{margin-block:0}
+}
+@media(max-width:520px){
+  main{--mpad:10px}
+}
+
+/* Touch targets and tooltips */
+@media(max-width:760px),(pointer:coarse){
+  .icon-button,.ico,#board .task .acts .ico,#board .task .acts button,.acts .ico,.ch button,.rail-button{min-width:40px;min-height:40px}
+  #board .task .acts .ico,.acts .ico{width:40px;height:40px}
+  .task input[type=checkbox]{width:22px;height:22px;margin:0}
+  .calendar-arrow,.calendar-today{min-width:40px;min-height:40px}
+  [data-tooltip]::after{display:none!important}
+}
+@media(hover:none){
+  #board .task .acts,.task .acts{background:transparent;border:0;border-top:1px solid var(--line);border-radius:0;box-shadow:none;padding:6px 0 0}
+}
